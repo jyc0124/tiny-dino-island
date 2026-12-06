@@ -1,91 +1,119 @@
 import './style.css';
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { createRenderer } from './render/renderer';
 import { QUALITY, TARGET_FPS, defaultQuality, type QualityLevel } from './lib/quality';
-import { createGltfLoader } from './lib/loaders';
+import { Terrain } from './world/terrain';
+import { createEnvironment } from './world/environment';
+import { createProps } from './world/props';
+import { PlayerController } from './player/controller';
+import { Input } from './player/input';
+
+const params = new URLSearchParams(location.search);
+const DEBUG = params.has('debug');
 
 await RAPIER.init();
-
 const app = document.querySelector<HTMLDivElement>('#app')!;
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setSize(innerWidth, innerHeight);
-app.appendChild(renderer.domElement);
+const { renderer, backend } = await createRenderer(app);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87b5e0);
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1000);
-
-scene.add(new THREE.HemisphereLight(0xffffff, 0x445533, 1.2));
-const sun = new THREE.DirectionalLight(0xffffff, 2.5);
-sun.position.set(30, 50, 20);
-scene.add(sun);
-
-// 바닥 + 물리
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 400);
 const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0x5c8a4a }));
-ground.rotation.x = -Math.PI / 2;
-ground.receiveShadow = true;
-scene.add(ground);
-world.createCollider(RAPIER.ColliderDesc.cuboid(200, 0.1, 200).setTranslation(0, -0.1, 0));
+world.timestep = 1 / 60;
 
-// 플레이어(캡슐) — 위치 같은 순간 상태는 메모리에만 두고 DB에 쓰지 않는다
-const player = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 1, 8, 16), new THREE.MeshStandardMaterial({ color: 0xf2c14e }));
-player.castShadow = true;
-scene.add(player);
-const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(0, 3, 0).lockRotations());
-world.createCollider(RAPIER.ColliderDesc.capsule(0.5, 0.4), body);
+// 섬
+const terrain = new Terrain();
+scene.add(terrain.mesh);
+terrain.createCollider(world);
+const env = createEnvironment(scene, world, terrain);
+let quality: QualityLevel = defaultQuality();
+const props = createProps(scene, world, terrain, QUALITY[quality].propDensity);
 
-// 품질 3단계
+// 주인공 (기능②에서 모델·카메라로 교체)
+const player = new PlayerController(world, 0, terrain.heightAt(0, 4) + 0.5, 4);
+const avatar = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 0.9, 6, 12), new THREE.MeshStandardMaterial({ color: '#f2c14e' }));
+avatar.castShadow = true;
+scene.add(avatar);
+const input = new Input();
+
 function applyQuality(level: QualityLevel) {
   const q = QUALITY[level];
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatio));
   renderer.shadowMap.enabled = q.shadows;
-  sun.castShadow = q.shadows;
-  sun.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
+  env.sun.castShadow = q.shadows;
+  env.sun.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
   camera.far = q.drawDistance;
+  (scene.fog as THREE.Fog).far = q.drawDistance;
+  (scene.fog as THREE.Fog).near = q.drawDistance * 0.4;
   camera.updateProjectionMatrix();
   localStorage.setItem('quality', level);
 }
-let quality = defaultQuality();
 applyQuality(quality);
 
+// HUD
 const hud = document.createElement('div');
 hud.className = 'hud';
-hud.innerHTML = `WASD로 이동 · 목표 ${TARGET_FPS}fps
-  <label>품질<select id="q"><option value="low">낮음</option><option value="medium">보통</option><option value="high">높음</option></select></label>`;
+hud.innerHTML = `<b>Tiny Dino Island</b> · <span id="backend">${backend}</span> · 목표 ${TARGET_FPS}fps<span id="fps"></span>
+  <label>품질<select id="q">${Object.entries(QUALITY).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select></label>
+  <div class="hint">WASD 이동 · Shift 달리기 · Space 점프</div>`;
 document.body.appendChild(hud);
 const select = hud.querySelector<HTMLSelectElement>('#q')!;
 select.value = quality;
-select.onchange = () => applyQuality((quality = select.value as QualityLevel));
+select.onchange = () => { quality = select.value as QualityLevel; applyQuality(quality); }; // 소품 밀도는 새로고침 때 반영
+const fpsEl = hud.querySelector<HTMLSpanElement>('#fps')!;
 
-// GLB 로더 준비 (예: loader.loadAsync(mediaUrl('models/world.glb')))
-export const gltfLoader = createGltfLoader(renderer);
-
-const keys = new Set<string>();
-addEventListener('keydown', (e) => keys.add(e.code));
-addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
 
+// 루프: 물리는 고정 1/60초, 화면은 목표 fps로 제한
 const frameInterval = 1000 / TARGET_FPS;
-let last = 0;
-renderer.setAnimationLoop((now) => {
-  if (now - last < frameInterval - 1) return;
-  last = now;
+let lastFrame = 0, lastTime = 0, acc = 0;
+let jumpQueued = false; // 물리 스텝이 돌 때까지 점프 입력 보관
+let fpsCount = 0, fpsTime = 0, fps = 0;
 
-  const speed = 6;
-  const v = body.linvel();
-  const x = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
-  const z = (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0);
-  body.setLinvel({ x: x * speed, y: v.y, z: z * speed }, true);
+renderer.setAnimationLoop((now: number) => {
+  if (now - lastFrame < frameInterval - 1) return;
+  const dt = Math.min(0.1, (now - (lastTime || now)) / 1000);
+  lastFrame = lastTime = now;
 
-  world.step();
-  const p = body.translation();
-  player.position.set(p.x, p.y, p.z);
-  camera.position.set(p.x, p.y + 4, p.z + 8);
+  input.update();
+  const speed = input.run ? 7 : 3.5;
+  const len = Math.hypot(input.moveX, input.moveZ) || 1;
+  jumpQueued ||= input.consume('Space');
+  acc += dt;
+  let steps = 0;
+  while (acc >= world.timestep && steps++ < 5) {
+    player.step(world.timestep, (input.moveX / len) * speed, (input.moveZ / len) * speed, jumpQueued);
+    jumpQueued = false;
+    world.step();
+    acc -= world.timestep;
+  }
+  input.endFrame();
+
+  const p = player.position;
+  avatar.position.set(p.x, p.y + 0.8, p.z);
+  camera.position.set(p.x, p.y + 6, p.z + 10);
   camera.lookAt(p.x, p.y + 1, p.z);
+  env.sun.position.set(p.x + 30, p.y + 60, p.z + 20);
+  env.sun.target.position.set(p.x, p.y, p.z);
+  env.flame.scale.y = 1 + Math.sin(now * 0.012) * 0.15;
+
   renderer.render(scene, camera);
+
+  fpsCount++;
+  if (now - fpsTime > 1000) { fps = Math.round((fpsCount * 1000) / (now - fpsTime)); fpsCount = 0; fpsTime = now; if (DEBUG) fpsEl.textContent = ` · ${fps}fps`; }
 });
+
+if (DEBUG) {
+  (window as unknown as { __game: unknown }).__game = {
+    backend,
+    props,
+    get fps() { return fps; },
+    get player() { const p = player.position; return { ...p, grounded: player.grounded }; },
+    groundAt: (x: number, z: number) => terrain.heightAt(x, z),
+    teleport: (x: number, z: number) => player.teleport(x, terrain.heightAt(x, z) + 1, z),
+  };
+}

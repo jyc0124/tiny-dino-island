@@ -1,16 +1,18 @@
 export type QualityLevel = 'low' | 'medium' | 'high';
 
 export interface QualityPreset {
+  label: string;
   pixelRatio: number;
   shadows: boolean;
   shadowMapSize: number;
   drawDistance: number;
+  propDensity: number;
 }
 
 export const QUALITY: Record<QualityLevel, QualityPreset> = {
-  low: { pixelRatio: 1, shadows: false, shadowMapSize: 512, drawDistance: 150 },
-  medium: { pixelRatio: 1.5, shadows: true, shadowMapSize: 1024, drawDistance: 300 },
-  high: { pixelRatio: 2, shadows: true, shadowMapSize: 2048, drawDistance: 600 },
+  low: { label: '낮음', pixelRatio: 1, shadows: false, shadowMapSize: 512, drawDistance: 140, propDensity: 0.55 },
+  medium: { label: '보통', pixelRatio: 1.5, shadows: true, shadowMapSize: 1024, drawDistance: 220, propDensity: 0.8 },
+  high: { label: '높음', pixelRatio: 2, shadows: true, shadowMapSize: 2048, drawDistance: 320, propDensity: 1 },
 };
 
 export const isMobile = matchMedia('(pointer: coarse)').matches;
