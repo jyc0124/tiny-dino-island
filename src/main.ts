@@ -8,6 +8,10 @@ import { createEnvironment } from './world/environment';
 import { createProps } from './world/props';
 import { PlayerController } from './player/controller';
 import { Input } from './player/input';
+import { OrbitFollowCamera } from './player/camera';
+import { Animated, lerpAngle } from './player/avatar';
+import { createGltfLoader } from './lib/loaders';
+import { loadModel } from './lib/models';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -29,12 +33,15 @@ const env = createEnvironment(scene, world, terrain);
 let quality: QualityLevel = defaultQuality();
 const props = createProps(scene, world, terrain, QUALITY[quality].propDensity);
 
-// 주인공 (기능②에서 모델·카메라로 교체)
+// 주인공: 캐릭터 컨트롤러 + 탐험가 모델
+const loader = createGltfLoader(renderer);
 const player = new PlayerController(world, 0, terrain.heightAt(0, 4) + 0.5, 4);
-const avatar = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 0.9, 6, 12), new THREE.MeshStandardMaterial({ color: '#f2c14e' }));
-avatar.castShadow = true;
-scene.add(avatar);
+const hero = new Animated(await loadModel(loader, 'adventurer', 1.6), ['Idle', 'Walk', 'Run', 'Interact', 'Wave', 'Roll'], ['Interact', 'Wave', 'Roll']);
+scene.add(hero.root);
+let heroYaw = Math.PI;
 const input = new Input();
+const orbit = new OrbitFollowCamera(camera, renderer.domElement, (x, z) => terrain.heightAt(x, z));
+orbit.yaw = 0;
 
 function applyQuality(level: QualityLevel) {
   const q = QUALITY[level];
@@ -55,7 +62,7 @@ const hud = document.createElement('div');
 hud.className = 'hud';
 hud.innerHTML = `<b>Tiny Dino Island</b> · <span id="backend">${backend}</span> · 목표 ${TARGET_FPS}fps<span id="fps"></span>
   <label>품질<select id="q">${Object.entries(QUALITY).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select></label>
-  <div class="hint">WASD 이동 · Shift 달리기 · Space 점프</div>`;
+  <div class="hint">${input.touch ? '왼쪽 조이스틱 이동 · 오른쪽 드래그 카메라' : 'WASD 이동 · Shift 달리기 · Space 점프 · 드래그 카메라 · E 손 흔들기'}</div>`;
 document.body.appendChild(hud);
 const select = hud.querySelector<HTMLSelectElement>('#q')!;
 select.value = quality;
@@ -80,13 +87,20 @@ renderer.setAnimationLoop((now: number) => {
   lastFrame = lastTime = now;
 
   input.update();
-  const speed = input.run ? 7 : 3.5;
-  const len = Math.hypot(input.moveX, input.moveZ) || 1;
+  // 카메라 기준 이동 방향
+  const f = orbit.forward, r = orbit.right;
+  let mx = r.x * input.moveX - f.x * input.moveZ;
+  let mz = r.z * input.moveX - f.z * input.moveZ;
+  const mag = Math.min(1, Math.hypot(mx, mz));
+  const dirLen = Math.hypot(mx, mz);
+  if (dirLen > 0) { mx /= dirLen; mz /= dirLen; }
+  const speed = hero.busy ? 0 : (input.run ? 7 : 3.5) * (input.touch ? Math.max(mag, 0.4) : 1) * (mag > 0.05 ? 1 : 0);
   jumpQueued ||= input.consume('Space');
+  if (input.consume('KeyE') && player.grounded) hero.once('Wave');
   acc += dt;
   let steps = 0;
   while (acc >= world.timestep && steps++ < 5) {
-    player.step(world.timestep, (input.moveX / len) * speed, (input.moveZ / len) * speed, jumpQueued);
+    player.step(world.timestep, mx * speed, mz * speed, jumpQueued);
     jumpQueued = false;
     world.step();
     acc -= world.timestep;
@@ -94,9 +108,14 @@ renderer.setAnimationLoop((now: number) => {
   input.endFrame();
 
   const p = player.position;
-  avatar.position.set(p.x, p.y + 0.8, p.z);
-  camera.position.set(p.x, p.y + 6, p.z + 10);
-  camera.lookAt(p.x, p.y + 1, p.z);
+  hero.root.position.set(p.x, p.y, p.z);
+  if (speed > 0) heroYaw = lerpAngle(heroYaw, Math.atan2(mx, mz), 1 - Math.exp(-dt * 14));
+  hero.root.rotation.y = heroYaw;
+  if (!player.grounded) hero.loop('Idle');
+  else if (speed === 0) hero.loop('Idle');
+  else hero.loop(speed > 5 ? 'Run' : 'Walk', input.touch ? Math.max(mag, 0.6) : 1);
+  hero.update(dt);
+  orbit.update(dt, p.x, p.y, p.z);
   env.sun.position.set(p.x + 30, p.y + 60, p.z + 20);
   env.sun.target.position.set(p.x, p.y, p.z);
   env.flame.scale.y = 1 + Math.sin(now * 0.012) * 0.15;
@@ -112,7 +131,9 @@ if (DEBUG) {
     backend,
     props,
     get fps() { return fps; },
-    get player() { const p = player.position; return { ...p, grounded: player.grounded }; },
+    get player() { const p = player.position; return { ...p, grounded: player.grounded, anim: hero.role, yaw: heroYaw }; },
+    get camera() { return { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: orbit.yaw }; },
+    setCameraYaw: (y: number) => { orbit.yaw = y; },
     groundAt: (x: number, z: number) => terrain.heightAt(x, z),
     teleport: (x: number, z: number) => player.teleport(x, terrain.heightAt(x, z) + 1, z),
   };

@@ -1,10 +1,14 @@
-/** 키보드 입력. 이동 축(-1~1), 달리기, 한 번 누름 동작 */
+import { isMobile } from '../lib/quality';
+
+/** 키보드 + 터치(가상 조이스틱·버튼) 입력 */
 export class Input {
   private keys = new Set<string>();
   private pressed = new Set<string>();
+  private stick = { x: 0, z: 0 };
   moveX = 0;
   moveZ = 0;
   run = false;
+  readonly touch: boolean;
 
   constructor() {
     addEventListener('keydown', (e) => {
@@ -14,14 +18,49 @@ export class Input {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
+    this.touch = isMobile || new URLSearchParams(location.search).has('touch');
+    if (this.touch) this.buildTouchUi();
+  }
+
+  private buildTouchUi() {
+    const ui = document.createElement('div');
+    ui.className = 'touch';
+    ui.innerHTML = `<div class="stick"><div class="knob"></div></div>
+      <div class="buttons">
+        <button data-code="KeyE" aria-label="상호작용">🤚</button>
+        <button data-code="Space" aria-label="점프">⤒</button>
+      </div>`;
+    document.body.appendChild(ui);
+    const stick = ui.querySelector<HTMLDivElement>('.stick')!;
+    const knob = ui.querySelector<HTMLDivElement>('.knob')!;
+    let id: number | null = null;
+    const R = 50;
+    const move = (e: PointerEvent) => {
+      const r = stick.getBoundingClientRect();
+      let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const len = Math.hypot(dx, dy);
+      if (len > R) { dx *= R / len; dy *= R / len; }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      this.stick = { x: dx / R, z: dy / R };
+    };
+    stick.addEventListener('pointerdown', (e) => { id = e.pointerId; try { stick.setPointerCapture(id); } catch { /* 캡처 실패해도 이동은 계속 */ } move(e); });
+    stick.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
+    const end = (e: PointerEvent) => { if (e.pointerId !== id) return; id = null; this.stick = { x: 0, z: 0 }; knob.style.transform = ''; };
+    stick.addEventListener('pointerup', end);
+    stick.addEventListener('pointercancel', end);
+    ui.querySelectorAll<HTMLButtonElement>('button').forEach((b) =>
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.pressed.add(b.dataset.code!); }),
+    );
   }
 
   /** 프레임마다 한 번 호출 */
   update() {
     const k = this.keys;
-    this.moveX = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
-    this.moveZ = (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0);
-    this.run = k.has('ShiftLeft') || k.has('ShiftRight');
+    const kx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+    const kz = (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0);
+    const stickLen = Math.hypot(this.stick.x, this.stick.z);
+    if (kx || kz) { this.moveX = kx; this.moveZ = kz; } else { this.moveX = this.stick.x; this.moveZ = this.stick.z; }
+    this.run = k.has('ShiftLeft') || k.has('ShiftRight') || stickLen > 0.9;
   }
 
   /** 이번 프레임에 새로 눌렸는지 (읽으면 지워짐) */
