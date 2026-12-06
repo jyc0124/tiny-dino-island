@@ -12,7 +12,8 @@ import { PlayerController } from './player/controller';
 import { Input } from './player/input';
 import { OrbitFollowCamera } from './player/camera';
 import { Animated, lerpAngle } from './player/avatar';
-import { createGltfLoader } from './lib/loaders';
+import { createGltfLoader, createKtx2Loader } from './lib/loaders';
+import { TerrainMaterials } from './world/terrainMaterial';
 import { loadModel } from './lib/models';
 import { Dino } from './dinos/dino';
 import { FoodField } from './dinos/food';
@@ -45,10 +46,12 @@ scene.environmentIntensity = 0.5;
 const skyEnv = new SkyEnvironment(renderer, scene, { elevation: 38, azimuth: 225 });
 const post = new PostFX(renderer, scene, camera);
 let quality: QualityLevel = defaultQuality();
+const terrainLook = new TerrainMaterials(terrain.mesh, terrain.vertexMaterial);
 const props = createProps(scene, world, terrain, QUALITY[quality].propDensity);
 
 // 주인공: 캐릭터 컨트롤러 + 탐험가 모델
-const loader = createGltfLoader(renderer);
+const ktx2 = createKtx2Loader(renderer);
+const loader = createGltfLoader(renderer, ktx2);
 const player = new PlayerController(world, 0, terrain.heightAt(0, 4) + 0.5, 4);
 const hero = new Animated(await loadModel(loader, 'adventurer', 1.6), ['Idle', 'Walk', 'Run', 'Interact', 'Wave', 'Roll'], ['Interact', 'Wave', 'Roll']);
 scene.add(hero.root);
@@ -120,9 +123,12 @@ function applyQuality(level: QualityLevel) {
   (scene.fog as THREE.Fog).near = q.drawDistance * 0.4;
   camera.updateProjectionMatrix();
   post.setLevel(q.post);
+  terrainLook.set(q.terrain);
   localStorage.setItem('quality', level);
 }
 applyQuality(quality);
+// 지형 텍스처(약 2.3MB)는 첫 화면이 뜬 뒤 지연 로드
+terrainLook.load(ktx2).catch((e) => console.warn('지형 텍스처 로드 실패, 정점 색 유지', e));
 
 // HUD
 const panel = document.createElement('div');

@@ -29,12 +29,17 @@ const COLORS = {
   seabed: new THREE.Color('#b9a57a'),
 };
 
+/** 층별 바탕색(선형 RGB) — 순서는 splat 과 같다: 모래, 풀, 숲바닥, 바위. 텍스처 재질이 색조 계산에 쓴다. */
+export const TERRAIN_BASE = [COLORS.sand, COLORS.grass, COLORS.forest, COLORS.rock].map((c) => [c.r, c.g, c.b] as [number, number, number]);
+
 export class Terrain {
   readonly n = WORLD.cells;
   readonly step = WORLD.size / WORLD.cells;
   /** heights[r*(n+1)+c] — r: z 방향, c: x 방향 */
   readonly heights = new Float32Array((WORLD.cells + 1) ** 2);
   readonly mesh: THREE.Mesh;
+  /** 텍스처 없는 기본 재질(낮음 품질·텍스처 로딩 전) */
+  vertexMaterial!: THREE.MeshStandardMaterial;
 
   constructor() {
     const n = this.n;
@@ -72,35 +77,57 @@ export class Terrain {
     world.createCollider(RAPIER.ColliderDesc.heightfield(n, n, hf, { x: WORLD.size, y: 1, z: WORLD.size }).setFriction(0.8));
   }
 
-  private colorAt(x: number, z: number, y: number) {
-    if (y < -0.2) return COLORS.seabed;
-    if (y < 0.9) return COLORS.sand;
-    if (this.slopeAt(x, z) > 0.75 || y > 7) return COLORS.rock;
-    const m = gauss(x, z, ZONES.meadow), f = gauss(x, z, ZONES.forest);
-    const col = COLORS.grass.clone().lerp(COLORS.meadow, m).lerp(COLORS.forest, f);
-    const tint = (fbm(x * 0.2, z * 0.2, 2) - 0.5) * 0.1;
-    return col.offsetHSL(0, 0, tint);
+  /**
+   * 지면 섞기 비율 [모래, 풀, 숲바닥, 바위] (합 1).
+   * 높이·경사·구역으로 부드럽게 정한다. 텍스처 재질과 정점 색이 같이 쓴다.
+   */
+  splatAt(x: number, z: number, y: number): [number, number, number, number] {
+    const slope = this.slopeAt(x, z);
+    const noise = fbm(x * 0.12 + 3, z * 0.12 - 7, 3);
+    // 바위: 가파른 곳 + 높은 곳 + 바위 구역(얼룩지게)
+    const rockZone = smoothstep(0.35, 0.75, gauss(x, z, ZONES.rocks) + (noise - 0.5) * 0.5);
+    const rock = Math.min(1, Math.max(smoothstep(0.35, 0.7, slope), smoothstep(5.5, 7.5, y), rockZone));
+    // 모래: 물가 + 해변 구역
+    const beach = smoothstep(0.3, 0.7, gauss(x, z, ZONES.beach) + (noise - 0.5) * 0.4);
+    const sand = Math.max(1 - smoothstep(0.6, 1.4, y), beach) * (1 - rock);
+    const f = gauss(x, z, ZONES.forest);
+    const forest = Math.min(1, f * 1.4 + smoothstep(0.62, 0.8, noise) * 0.5) * (1 - sand) * (1 - rock);
+    const grass = Math.max(0, 1 - sand - rock - forest);
+    return [sand, grass, forest, rock];
   }
 
+  /** 정점 색: 텍스처 없을 때(낮음) 바탕색, 텍스처가 있을 때는 은은한 색조로 쓴다 */
+  private colorAt(x: number, z: number, y: number, w: [number, number, number, number]) {
+    const grass = COLORS.grass.clone().lerp(COLORS.meadow, gauss(x, z, ZONES.meadow));
+    const col = new THREE.Color(0, 0, 0)
+      .add(COLORS.sand.clone().lerp(COLORS.seabed, 1 - smoothstep(-0.6, 0, y)).multiplyScalar(w[0]))
+      .add(grass.multiplyScalar(w[1]))
+      .add(COLORS.forest.clone().multiplyScalar(w[2]))
+      .add(COLORS.rock.clone().multiplyScalar(w[3]));
+    return col.offsetHSL(0, 0, (fbm(x * 0.2, z * 0.2, 2) - 0.5) * 0.08);
+  }
+
+  /** 물리 높이맵과 같은 격자, 매끈한 법선. 정점마다 색(color)과 섞기 비율(splat). */
   private buildMesh() {
     const n = this.n;
     const geo = new THREE.PlaneGeometry(WORLD.size, WORLD.size, n, n);
     geo.rotateX(-Math.PI / 2); // 정점 순서: r(z, -→+) 행마다 c(x, -→+)
     const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) pos.setY(i, this.heights[i]);
-    const flat = geo.toNonIndexed(); // 면마다 색 → 로우폴리 느낌
-    const p = flat.attributes.position;
-    const colors = new Float32Array(p.count * 3);
-    for (let i = 0; i < p.count; i += 3) {
-      const cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3;
-      const cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
-      const cy = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3;
-      const col = this.colorAt(cx, cz, cy);
-      for (let k = 0; k < 3; k++) col.toArray(colors, (i + k) * 3);
+    const colors = new Float32Array(pos.count * 3);
+    const splat = new Float32Array(pos.count * 4);
+    for (let i = 0; i < pos.count; i++) {
+      const y = this.heights[i];
+      pos.setY(i, y);
+      const x = pos.getX(i), z = pos.getZ(i);
+      const w = this.splatAt(x, z, y);
+      splat.set(w, i * 4);
+      this.colorAt(x, z, y, w).toArray(colors, i * 3);
     }
-    flat.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    flat.computeVertexNormals();
-    const mesh = new THREE.Mesh(flat, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('splat', new THREE.BufferAttribute(splat, 4));
+    geo.computeVertexNormals();
+    this.vertexMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+    const mesh = new THREE.Mesh(geo, this.vertexMaterial);
     mesh.receiveShadow = true;
     return mesh;
   }

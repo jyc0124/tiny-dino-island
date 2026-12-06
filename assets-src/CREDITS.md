@@ -10,3 +10,10 @@
 
 원본은 여기에 두고, 게임에서 쓰는 파일은 `gltf-transform optimize --compress meshopt` 로 만든다.
 검사: `node scripts/inspect-models.mjs <파일>`
+
+## 지형 텍스처 (Poly Haven, CC0)
+원본 1K JPG는 `assets-src/textures/`, 게임용 KTX2는 `scripts/build-textures.mjs` 로 `src/assets/textures/` 에 만든다.
+- 모래 — coast_sand_01 — https://polyhaven.com/a/coast_sand_01
+- 풀 — leafy_grass — https://polyhaven.com/a/leafy_grass
+- 숲바닥 — forest_leaves_02 — https://polyhaven.com/a/forest_leaves_02
+- 바위 — aerial_rocks_02 — https://polyhaven.com/a/aerial_rocks_02

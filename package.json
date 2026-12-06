@@ -8,13 +8,16 @@
     "build": "tsc && tsc -p worker && vite build",
     "preview": "npm run build && set -a && . ./.dev.vars && set +a && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
-    "cf-typegen": "wrangler types"
+    "cf-typegen": "wrangler types",
+    "assets:textures": "node scripts/build-textures.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261203.1",
     "@gltf-transform/cli": "^4.5.1",
     "@types/three": "^0.187.0",
+    "ktx2-encoder": "^0.6.0",
     "neonctl": "^9.15.0",
+    "sharp": "^0.35.6",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
     "wrangler": "^4.171.0"
