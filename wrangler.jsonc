@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "open-world",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Worker 1개: 화면 정적 파일(dist) + /api
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "placement": { "region": "aws:ap-southeast-1" },
+  "observability": { "enabled": true }
+  // DB: Neon(aws-ap-southeast-1) + Hyperdrive. `npx wrangler hyperdrive create` 후 아래 주석을 풀고 id를 넣으세요.
+  // ,"hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<hyperdrive-id>" }]
+}
