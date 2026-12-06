@@ -40,6 +40,12 @@ export class Dino {
   private ball: FetchBall | null = null;
   /** 공을 가져다줬을 때 (친밀도 오름) */
   onFetched?: (d: Dino) => void;
+  /** 기뻐할 때(하트 띄우기용): big = 친구가 된 순간 */
+  onJoy?: (d: Dino, big: boolean) => void;
+  /** 기쁨 표현(콩콩 뛰기·꼬리 흔들듯 몸 흔들기) 남은 시간 */
+  private joyTime = 0;
+  private joyDur = 1;
+  private joyHops = 2;
   private yaw = Math.random() * Math.PI * 2;
   private target = new THREE.Vector2();
   private stateTime = 0;
@@ -98,12 +104,17 @@ export class Dino {
     this.enter('fetch');
   }
 
-  /** 반가움 표현 (쓰다듬기·먹이 뒤) */
+  /** 반가움 표현 (쓰다듬기·먹이 뒤): 제자리에서 콩콩 뛰며 몸을 좌우로 살랑, 머리 위에 하트 */
   cheer(big = false) {
     this.state = 'happy';
     this.stateTime = 0;
-    this.anim.once(big ? 'Jump' : 'Attack');
+    this.joy(big ? 1.8 : 1.3, big ? 3 : 2);
+    if (big) this.anim.once('Jump');
+    this.onJoy?.(this, big);
   }
+
+  /** 콩콩 뛰기(코드로 움직임): dur 초 동안 hops 번 */
+  private joy(dur: number, hops: number) { this.joyTime = this.joyDur = dur; this.joyHops = hops; }
 
   update(dt: number, player: { x: number; z: number; running: boolean }) {
     this.stateTime += dt;
@@ -134,7 +145,10 @@ export class Dino {
       else {
         if (this.partyFace) face = Math.atan2(this.partyFace.x - p.x, this.partyFace.z - p.z);
         this.hopTime -= dt;
-        if (this.hopTime <= 0 && !this.anim.busy) { this.anim.once(Math.random() < 0.6 ? 'Jump' : 'Attack'); this.hopTime = 1.2 + Math.random() * 1.4; }
+        if (this.hopTime <= 0 && !this.anim.busy && this.joyTime <= 0) {
+          if (Math.random() < 0.4) this.anim.once('Jump'); else this.joy(1.1, 2);
+          this.hopTime = 1.2 + Math.random() * 1.4;
+        }
       }
     } else if (this.state === 'wander' || this.state === 'flee' || this.state === 'approach' || this.state === 'follow') {
       const stopAt = this.state === 'approach' ? 2.4 + this.species.radius
@@ -179,10 +193,18 @@ export class Dino {
     this.speed = speed;
 
     // 화면
-    this.root.position.set(p.x, p.y, p.z);
-    this.root.rotation.y = this.yaw;
+    // 기쁨: |sin| 모양으로 가볍게 콩콩(키의 8%, 최대 0.3m) + 좌우로 살랑 흔들기, 끝으로 갈수록 잦아든다
+    let hop = 0, sway = 0;
+    if (this.joyTime > 0) {
+      this.joyTime = Math.max(0, this.joyTime - dt);
+      const t = 1 - this.joyTime / this.joyDur, ease = 1 - t * t;
+      hop = Math.abs(Math.sin(Math.PI * this.joyHops * t)) * Math.min(0.3, this.species.height * 0.08) * ease;
+      sway = Math.sin(t * Math.PI * 2 * this.joyHops) * 0.14 * ease;
+    }
+    this.root.position.set(p.x, p.y + hop, p.z);
+    this.root.rotation.set(0, this.yaw + sway * 0.6, sway * 0.5);
     if (this.state !== 'happy' || !this.anim.busy) {
-      if (this.state === 'happy' && this.stateTime > 1.2) { this.state = this.following ? 'follow' : 'alert'; }
+      if (this.state === 'happy' && this.stateTime > 1.2 && this.joyTime <= 0) { this.state = this.following ? 'follow' : 'alert'; }
       if (this.speed === 0) this.anim.loop('Idle');
       else this.anim.loop(this.speed > this.species.walk ? 'Run' : 'Walk');
     }

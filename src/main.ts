@@ -26,6 +26,7 @@ import { Hud } from './ui/hud';
 import { BondUi } from './ui/bonds';
 import { ZoneSensors } from './world/zoneSensors';
 import { createHut } from './world/hut';
+import { HeartBurst } from './play/hearts';
 import { Ball } from './world/ball';
 import { SEA_LEVEL } from './world/water';
 import { Companions } from './play/companions';
@@ -110,6 +111,9 @@ const dinos: Dino[] = await Promise.all(
     return d;
   }),
 );
+// 기뻐하면 머리 위로 하트
+const hearts = new HeartBurst();
+for (const d of dinos) d.onJoy = (k, big) => { const q = k.position; hearts.burst(q.x, q.y + k.species.height * 0.8, q.z, big ? 6 : 3); };
 const foods = new FoodField(scene, world, terrain, Object.keys(FOODS) as FoodId[]);
 let heldFood: FoodId | null = null;
 const hud = new Hud();
@@ -335,6 +339,7 @@ renderer.setAnimationLoop((now: number) => {
 
   const running = speed > 5;
   for (const d of dinos) d.update(dt, { x: p.x, z: p.z, running });
+  hearts.update(dt, camera);
   hut.update();
   updateIndoor(p.x, p.z);
   ball.update(dt, (x, z) => terrain.heightAt(x, z), SEA_LEVEL);
@@ -406,6 +411,7 @@ if (DEBUG) {
     get ball() { return { state: ball.state, landed: ball.landed, ...ball.position }; },
     get door() { return hut.doorAngle; },
     get followers() { return companions.followers.map((d) => d.species.id); },
+    cheer: (id: string, big = false) => dinos.find((k) => k.species.id === id)?.cheer(big),
     setAffection: (id: string, v: number) => { const d = dinos.find((k) => k.species.id === id); if (d) { d.affection = v; affectionChanged(d); } },
     get save() { return { online: save.online, visits: save.visits, playSeconds: save.playSeconds, registered: [...save.registeredAt.keys()] }; },
     flush: () => save.flush(),
