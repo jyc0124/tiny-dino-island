@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mediaUrl } from './media';
+import { applySurfaces } from './surfaces';
 import adventurerUrl from '../assets/models/adventurer.glb?url';
 import trexUrl from '../assets/models/trex.glb?url';
 import triceratopsUrl from '../assets/models/triceratops.glb?url';
@@ -34,6 +35,7 @@ export async function loadModel(loader: GLTFLoader, id: ModelId, height: number)
   const s = height / size.y;
   model.scale.setScalar(s);
   model.position.y = -box.min.y * s;
+  applySurfaces(model, id === 'adventurer' ? 'adventurer' : 'scales', height);
   const root = new THREE.Group();
   root.add(model);
   return { root, clips: gltf.animations };

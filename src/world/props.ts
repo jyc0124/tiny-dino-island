@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { rng } from './noise';
 import { HILL, POND, WORLD, type Terrain } from './terrain';
 import { ZONES, gauss } from './zones';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRocks, type RockSpot } from './rocks';
 import { createTrees, type TreeKind, type TreeSpot } from './trees';
 
@@ -57,14 +58,34 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, terrain: Te
   const rockSpots: RockSpot[] = rocks.map((r) => ({ x: r.x, y: terrain.heightAt(r.x, r.z), z: r.z, s: r.s, ry: r.ry }));
   const rockMeshes = createRocks(scene, rockSpots, rockMaterial);
   for (const r of rockSpots) world.createCollider(RAPIER.ColliderDesc.ball(r.s * 0.8).setTranslation(r.x, r.y + r.s * 0.15, r.z));
-  // 꽃 (충돌 없음)
-  const petal = [new THREE.Color('#ffb3c7'), new THREE.Color('#fff1a8'), new THREE.Color('#c9b6ff'), new THREE.Color('#ffffff')];
-  const flower = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.16, 0), new THREE.MeshStandardMaterial({ flatShading: true }), flowers.length);
+  // 꽃 (충돌 없음): 꽃잎 5장 원반(인스턴스 색) + 줄기·꽃술(정점 색). 풀 높이쯤에서 고개를 살짝 기울인다
+  const petal = [new THREE.Color('#f3a6bd'), new THREE.Color('#f6e27a'), new THREE.Color('#b7a3f0'), new THREE.Color('#fbfaf3')];
+  const shape = new THREE.Shape();
+  for (let k = 0; k <= 60; k++) {
+    const a = (k / 60) * Math.PI * 2, r = 0.085 * (0.45 + 0.55 * Math.abs(Math.cos(a * 2.5)));
+    if (k === 0) shape.moveTo(r * Math.cos(a), r * Math.sin(a)); else shape.lineTo(r * Math.cos(a), r * Math.sin(a));
+  }
+  const head = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2).translate(0, 0.32, 0);
+  const stem = new THREE.CylinderGeometry(0.008, 0.012, 0.32, 4).translate(0, 0.16, 0);
+  const eye = new THREE.SphereGeometry(0.022, 6, 4).translate(0, 0.33, 0);
+  const paint = (g: THREE.BufferGeometry, c: string) => {
+    const col = new THREE.Color(c), n = g.attributes.position.count, arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) col.toArray(arr, i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    g.deleteAttribute('uv');
+    return g;
+  };
+  const stalk = mergeGeometries([paint(stem, '#4b6b2a'), paint(eye, '#e8b33a')])!;
+  const heads = new THREE.InstancedMesh(head, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.7 }), flowers.length);
+  const stalks = new THREE.InstancedMesh(stalk, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), flowers.length);
   flowers.forEach((f, i) => {
-    tmp.position.set(f.x, terrain.heightAt(f.x, f.z) + 0.15, f.z); tmp.scale.setScalar(1); tmp.rotation.set(0, 0, 0); tmp.updateMatrix();
-    flower.setMatrixAt(i, tmp.matrix); flower.setColorAt(i, petal[f.c]);
+    tmp.position.set(f.x, terrain.heightAt(f.x, f.z), f.z);
+    tmp.rotation.set((rand() - 0.5) * 0.5, rand() * Math.PI * 2, (rand() - 0.5) * 0.5);
+    tmp.scale.setScalar(0.8 + rand() * 0.5); tmp.updateMatrix();
+    heads.setMatrixAt(i, tmp.matrix); heads.setColorAt(i, petal[f.c]);
+    stalks.setMatrixAt(i, tmp.matrix);
   });
-
-  scene.add(flower);
+  heads.receiveShadow = stalks.receiveShadow = true;
+  scene.add(heads, stalks);
   return { trees: trees.length, rocks: rocks.length, flowers: flowers.length, rockMeshes };
 }

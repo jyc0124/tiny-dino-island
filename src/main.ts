@@ -9,6 +9,7 @@ import { Terrain } from './world/terrain';
 import { createEnvironment } from './world/environment';
 import { createWater } from './world/water';
 import { Grass } from './world/grass';
+import { setSurfaceDetail } from './lib/surfaces';
 import { createProps } from './world/props';
 import { PlayerController } from './player/controller';
 import { Input } from './player/input';
@@ -131,6 +132,7 @@ function applyQuality(level: QualityLevel) {
   terrainLook.set(q.terrain);
   water.setQuality(level);
   grass.setLevel(level);
+  setSurfaceDetail(level !== 'low');
   localStorage.setItem('quality', level);
 }
 applyQuality(quality);
@@ -232,6 +234,17 @@ if (DEBUG) {
     get player() { const p = player.position; return { ...p, grounded: player.grounded, anim: hero.role, yaw: heroYaw }; },
     get camera() { return { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: orbit.yaw }; },
     setCameraYaw: (y: number) => { orbit.yaw = y; },
+    /** 공룡을 옆에서 비추기(주인공 숨김): 사진·재질 확인용 */
+    inspect: (id: string, dist = 4, side = 1.57) => {
+      const d = dinos.find((k) => k.species.id === id);
+      if (!d) return;
+      const p = d.position;
+      hero.root.visible = false;
+      player.teleport(p.x + 0.8, terrain.heightAt(p.x + 0.8, p.z) + 1, p.z);
+      orbit.yaw = side; orbit.pitch = 0.12; orbit.distance = dist;
+    },
+    showHero: (v: boolean) => { hero.root.visible = v; },
+    scene,
     view: (x: number, z: number, yaw: number, pitch = 0.35, dist = 7.5) => { player.teleport(x, terrain.heightAt(x, z) + 1, z); orbit.yaw = yaw; orbit.pitch = pitch; orbit.distance = dist; },
     setSun: (elevation: number, azimuth: number) => skyEnv.setSun({ elevation, azimuth }),
     setExposure: (e: number) => { renderer.toneMappingExposure = e; },
