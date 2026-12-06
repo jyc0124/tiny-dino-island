@@ -87,3 +87,25 @@ canvas { display: block; touch-action: none; }
 .dex-name { font-weight: 700; font-size: 16px; }
 .dex-stage { color: #e25d82; font-weight: 600; }
 .dex-hint, .dex-date { font-size: 12px; opacity: 0.65; }
+
+/* 캠프 게시판 */
+.sheet .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.sheet .tabs button.on { background: #ffd8a8; font-weight: 700; }
+.board-form { display: flex; gap: 6px; flex-wrap: wrap; }
+.board-form input { font: inherit; padding: 8px 10px; border: 1px solid #e2d6c3; border-radius: 10px; background: #fff; min-width: 0; }
+.board-form input[name="nickname"] { flex: 0 1 130px; }
+.board-form input[name="message"] { flex: 1 1 220px; }
+.board-form button { font: inherit; font-weight: 700; border: none; border-radius: 10px; padding: 8px 14px; background: #ff9f5a; color: #fff; cursor: pointer; }
+.board-form button:disabled { opacity: 0.5; }
+.board-note { font-size: 12px; opacity: 0.65; margin: 6px 0 10px; }
+.board-note.error { color: #d8402f; opacity: 1; font-weight: 600; }
+.board-list { max-height: 50vh; overflow: auto; }
+.guest { padding: 8px 2px; border-top: 1px solid #efe6d8; line-height: 1.5; word-break: break-all; }
+.guest .when, .empty { font-size: 12px; opacity: 0.6; }
+.empty { padding: 16px 0; text-align: center; font-size: 14px; }
+.rank { margin: 0; padding-left: 26px; }
+.rank li { padding: 6px 2px; border-top: 1px solid #efe6d8; }
+.rank li span { display: inline-block; }
+.rank .nick { min-width: 60%; font-weight: 600; }
+.festival-time { font-size: 18px; margin: 4px 0 10px; }
+.festival-time b { color: #e25d82; }

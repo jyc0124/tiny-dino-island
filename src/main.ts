@@ -31,6 +31,8 @@ import { SEA_LEVEL } from './world/water';
 import { Companions } from './play/companions';
 import { SaveSync } from './play/save';
 import { Dex } from './ui/dex';
+import { Board } from './ui/board';
+import { Festival } from './play/festival';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -92,15 +94,43 @@ const hud = new Hud();
 const bondUi = new BondUi(dinos);
 bondUi.refresh();
 const zoneSensors = new ZoneSensors(world, terrain);
+/** 이번 접속에서 축제를 열 수 있는가: 네 마리 모두 친구가 된 순간 또는 처음 불러왔을 때(축제 기록 없음) */
+let festivalReady = false;
 // 저장: 불러오는 동안에도 섬은 바로 움직인다(불러오면 친밀도를 덮어씀)
 const save = new SaveSync(dinos, (msg) => hud.toast(msg));
 const dex = new Dex(dinos, save.registeredAt);
-save.load().then(() => { bondUi.refresh(); if (dex.open) dex.render(); });
+save.load().then(() => {
+  bondUi.refresh();
+  if (dex.open) dex.render();
+  // 모두 친구인데 아직 축제를 연 적이 없으면, 캠프에 오면 열린다(이미 본 사람은 다시 열리지 않음)
+  if (allFriends() && !save.festivalAt) festivalReady = true;
+});
+// 축제(모두 ♡3 → 캠프 광장 센서에 들어가면) · 캠프 게시판(방명록·랭킹)
+const campfire = new THREE.Vector3(env.fire.x, terrain.heightAt(env.fire.x, env.fire.z), env.fire.z);
+const festival = new Festival({ scene, renderer, sky: skyEnv, sun: env.sun, hemi: env.hemi, fog: scene.fog as THREE.Fog, dinos, fire: campfire });
+const board = new Board();
+board.onClose = () => { if (festival.running) { festival.end(); hud.toast('☀️ 아침이 밝았어요. 공룡들과 계속 놀아요!'); } };
+const allFriends = () => dinos.every((d) => d.isFriend);
+let festivalHinted = false;
+
+async function startFestival() {
+  hud.toast('🎆 섬 축제가 시작됐어요! 해가 집니다…');
+  festival.start();
+  let seconds = save.playSeconds;
+  try { seconds = await save.festival(); } catch (e) { console.warn('축제 기록 실패', e); }
+  setTimeout(() => board.showFestival(seconds), 7000);
+}
+
 /** 친밀도가 바뀐 뒤: 화면 갱신 + 저장 */
 function affectionChanged(d: Dino) {
   bondUi.refresh();
   save.changed(d);
   if (dex.open) dex.render();
+  if (allFriends() && !festival.done && !festivalHinted) {
+    festivalHinted = true;
+    festivalReady = true;
+    setTimeout(() => hud.toast('🎆 모두 친구가 됐어요! 캠프 모닥불 광장으로 가면 축제가 열려요'), 2500);
+  }
 }
 const companions = new Companions({
   dinos, ball, hud,
@@ -121,6 +151,12 @@ function nearestDino() {
     if (dist < 2.2 && dist < bestD) { best = d; bestD = dist; }
   }
   return best;
+}
+
+/** 캠프 게시판 앞인가 */
+function nearSign() {
+  const p = player.position;
+  return Math.hypot(p.x - env.sign.x, p.z - env.sign.z) < 2.2;
 }
 
 /** E: 먹이가 있으면 먹이 주기, 없으면 쓰다듬기 (PRD §2) */
@@ -217,10 +253,12 @@ renderer.setAnimationLoop((now: number) => {
   const near = nearestDino();
   if (input.consume('KeyE') && player.grounded && !hero.busy) {
     if (near) interact(near);
+    else if (nearSign()) board.show('guest');
     else hero.once('Wave');
   }
   const charge = companions.charge;
   if (charge !== null) hud.prompt(`⚾ 던질 힘 ${'█'.repeat(Math.round(charge * 8))}${'░'.repeat(8 - Math.round(charge * 8))}`);
+  else if (!near && nearSign()) hud.prompt(`${input.touch ? '🤚' : 'E'} 캠프 게시판 · 방명록 · 랭킹`);
   else hud.prompt(near ? `${input.touch ? '🤚' : 'E'} ${heldFood ? `${FOODS[heldFood].emoji} 먹이 주기` : '쓰다듬기'} · ${near.species.name} ♡${near.affection}` : null);
   acc += dt;
   let steps = 0;
@@ -248,6 +286,8 @@ renderer.setAnimationLoop((now: number) => {
   ball.update(dt, (x, z) => terrain.heightAt(x, z), SEA_LEVEL);
   const picked = foods.update(dt, player.collider, heldFood === null);
   const entered = zoneSensors.update(player.collider);
+  if (festivalReady && !festival.done && zoneSensors.current === 'camp') startFestival();
+  festival.update(dt);
   if (entered) hud.toast(`📍 ${ZONES[entered].name}`);
   bondUi.update(camera, p.x, p.z);
   if (picked) { heldFood = picked.food; hud.setHeld(heldFood); hud.toast(`${FOODS[heldFood].emoji} ${FOODS[heldFood].name}을(를) 주웠어요`); }
@@ -255,7 +295,9 @@ renderer.setAnimationLoop((now: number) => {
   const texel = 64 / env.sun.shadow.mapSize.x;
   const sx = Math.round(p.x / texel) * texel, sz = Math.round(p.z / texel) * texel;
   env.sun.target.position.set(sx, p.y, sz);
-  env.sun.position.set(sx + skyEnv.sunDir.x * 100, p.y + skyEnv.sunDir.y * 100, sz + skyEnv.sunDir.z * 100);
+  // 해가 지평선 아래로 가면(축제 밤) 같은 방위의 높은 곳에서 달빛처럼 비춘다
+  const sunUp = Math.max(skyEnv.sunDir.y, 0.45);
+  env.sun.position.set(sx + skyEnv.sunDir.x * 100, p.y + sunUp * 100, sz + skyEnv.sunDir.z * 100);
   skyEnv.follow(camera);
   grass.update(p.x, p.z);
   env.flame.scale.y = 1 + Math.sin(now * 0.012) * 0.15;
@@ -304,6 +346,9 @@ if (DEBUG) {
     get save() { return { online: save.online, visits: save.visits, playSeconds: save.playSeconds, registered: [...save.registeredAt.keys()] }; },
     flush: () => save.flush(),
     dex: () => dex.toggle(),
+    festival: () => startFestival(),
+    endFestival: () => board.close(),
+    board: (tab: 'guest' | 'rank' = 'guest') => board.show(tab),
     giveBall: () => { ball.pickUp(); hud.setBall(true); },
     throwBall: (power = 0.6) => { companions.beginCharge(); (companions as unknown as { chargeStart: number }).chargeStart = performance.now() - power * 900; companions.endCharge(); },
     whistle: () => companions.whistle(),

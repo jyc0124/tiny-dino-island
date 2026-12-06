@@ -10,7 +10,8 @@ export function createEnvironment(scene: THREE.Scene, world: RAPIER.World, terra
   scene.fog = new THREE.Fog(HORIZON, 80, 220);
 
   // 하늘 환경광(scene.environment)이 주변광을 맡고, 반구광은 땅에서 튀는 초록빛만 약하게
-  scene.add(new THREE.HemisphereLight('#cfe3f5', '#8fae6e', 0.35));
+  const hemi = new THREE.HemisphereLight('#cfe3f5', '#8fae6e', 0.35);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight('#ffeacc', 4.5);
   sun.castShadow = true;
   const sc = sun.shadow.camera;
@@ -81,7 +82,7 @@ export function createEnvironment(scene: THREE.Scene, world: RAPIER.World, terra
 
   /** 풀이 뚫고 나오면 안 되는 자리(텐트·모닥불·게시판) */
   const grassHoles = [{ x: -4, z: -3, r: 2.1 }, { x: 3, z: 2, r: 1.0 }, { x: 4, z: -4, r: 0.4 }];
-  return { sun, flame, grassHoles };
+  return { sun, hemi, flame, grassHoles, sign: { x: 4, z: -4 }, fire: { x: 3, z: 2 } };
 }
 
 /**

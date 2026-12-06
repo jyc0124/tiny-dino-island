@@ -19,6 +19,8 @@ export class SaveSync {
   private lastTick = performance.now();
   visits = 0;
   festivalSeconds: number | null = null;
+  /** 예전에 축제를 연 적이 있으면 그 시각 */
+  festivalAt: Date | null = null;
   online = false;
   private warned = false;
   private onError: (msg: string) => void;
@@ -45,6 +47,7 @@ export class SaveSync {
         if (b.registeredAt) this.registeredAt.set(b.dino, new Date(b.registeredAt));
       }
       this.baseSeconds = data.player?.playSeconds ?? 0;
+      if (data.player?.festivalAt) this.festivalAt = new Date(data.player.festivalAt);
       const v = await api.visit(0, true);
       this.visits = v.visits;
       this.online = true;
