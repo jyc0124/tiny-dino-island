@@ -29,3 +29,18 @@ canvas { display: block; touch-action: none; }
   width: 64px; height: 64px; border-radius: 50%; border: none; font-size: 26px;
   background: rgb(255 255 255 / 0.85); box-shadow: 0 2px 10px rgb(0 0 0 / 0.15); touch-action: none;
 }
+
+.held {
+  position: fixed; top: 12px; right: 12px; padding: 8px 14px; border-radius: 14px;
+  background: rgb(255 255 255 / 0.78); font-size: 15px; box-shadow: 0 4px 16px rgb(60 40 90 / 0.15);
+}
+.prompt {
+  position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px;
+  background: rgb(59 51 70 / 0.85); color: #fff; font-size: 15px; pointer-events: none;
+}
+.toast {
+  position: fixed; left: 50%; top: 70px; transform: translate(-50%, -10px); padding: 10px 18px; border-radius: 14px;
+  background: #fff7e6; font-size: 16px; font-weight: 600; opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none;
+  box-shadow: 0 6px 20px rgb(60 40 90 / 0.18);
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }

@@ -12,6 +12,11 @@ import { OrbitFollowCamera } from './player/camera';
 import { Animated, lerpAngle } from './player/avatar';
 import { createGltfLoader } from './lib/loaders';
 import { loadModel } from './lib/models';
+import { Dino } from './dinos/dino';
+import { FoodField } from './dinos/food';
+import { BOND, FOODS, SPECIES, type DinoId, type FoodId } from './dinos/species';
+import { ZONES } from './world/zones';
+import { Hud } from './ui/hud';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -43,6 +48,54 @@ const input = new Input();
 const orbit = new OrbitFollowCamera(camera, renderer.domElement, (x, z) => terrain.heightAt(x, z));
 orbit.yaw = 0;
 
+// 공룡 4종 + 먹이
+const dinos: Dino[] = await Promise.all(
+  (Object.keys(SPECIES) as DinoId[]).map(async (id) => {
+    const sp = SPECIES[id], zone = ZONES[sp.zone];
+    const d = new Dino(sp, await loadModel(loader, sp.model, sp.height), world, terrain, zone.x + 2, zone.z + 2);
+    scene.add(d.root);
+    return d;
+  }),
+);
+const foods = new FoodField(scene, world, terrain, Object.keys(FOODS) as FoodId[]);
+let heldFood: FoodId | null = null;
+const hud = new Hud();
+
+/** 가장 가까운(상호작용 가능한) 공룡 */
+function nearestDino() {
+  const p = player.position;
+  let best: Dino | null = null, bestD = Infinity;
+  for (const d of dinos) {
+    const q = d.position, dist = Math.hypot(q.x - p.x, q.z - p.z) - d.species.radius;
+    if (dist < 2.2 && dist < bestD) { best = d; bestD = dist; }
+  }
+  return best;
+}
+
+/** E: 먹이가 있으면 먹이 주기, 없으면 쓰다듬기 (PRD §2) */
+function interact(d: Dino) {
+  const sp = d.species, before = d.affection;
+  hero.once('Interact');
+  if (heldFood) {
+    const fav = heldFood === sp.favorite;
+    d.affection = Math.min(BOND.max, d.affection + (fav ? BOND.favoriteFood : BOND.otherFood));
+    hud.toast(fav ? `${sp.name}: ${FOODS[heldFood].emoji} 제일 좋아해요! ♡+${BOND.favoriteFood}` : `${sp.name}: 냠냠… ♡+${BOND.otherFood}`);
+    heldFood = null;
+    hud.setHeld(null);
+  } else if (d.petGained < BOND.petCap) {
+    const gain = Math.min(sp.petGain, BOND.petCap - d.petGained);
+    d.petGained += gain;
+    d.affection = Math.min(BOND.max, d.affection + gain);
+    hud.toast(`${sp.name}을(를) 쓰다듬었어요 ♡+${gain}`);
+  } else {
+    hud.toast(`${sp.name}: 오늘은 쓰다듬기 충분해요. 좋아하는 먹이를 찾아보세요!`);
+    return;
+  }
+  const friendNow = before < BOND.friend && d.affection >= BOND.friend;
+  d.cheer(friendNow);
+  if (friendNow) setTimeout(() => hud.toast(`🎉 ${sp.name}와(과) 친구가 됐어요! 도감에 등록`), 1200);
+}
+
 function applyQuality(level: QualityLevel) {
   const q = QUALITY[level];
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatio));
@@ -58,16 +111,16 @@ function applyQuality(level: QualityLevel) {
 applyQuality(quality);
 
 // HUD
-const hud = document.createElement('div');
-hud.className = 'hud';
-hud.innerHTML = `<b>Tiny Dino Island</b> · <span id="backend">${backend}</span> · 목표 ${TARGET_FPS}fps<span id="fps"></span>
+const panel = document.createElement('div');
+panel.className = 'hud';
+panel.innerHTML = `<b>Tiny Dino Island</b> · <span id="backend">${backend}</span> · 목표 ${TARGET_FPS}fps<span id="fps"></span>
   <label>품질<select id="q">${Object.entries(QUALITY).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select></label>
-  <div class="hint">${input.touch ? '왼쪽 조이스틱 이동 · 오른쪽 드래그 카메라' : 'WASD 이동 · Shift 달리기 · Space 점프 · 드래그 카메라 · E 손 흔들기'}</div>`;
-document.body.appendChild(hud);
-const select = hud.querySelector<HTMLSelectElement>('#q')!;
+  <div class="hint">${input.touch ? '왼쪽 조이스틱 이동 · 오른쪽 드래그 카메라' : 'WASD 이동 · Shift 달리기 · Space 점프 · 드래그 카메라 · E 쓰다듬기/먹이 주기'}</div>`;
+document.body.appendChild(panel);
+const select = panel.querySelector<HTMLSelectElement>('#q')!;
 select.value = quality;
 select.onchange = () => { quality = select.value as QualityLevel; applyQuality(quality); }; // 소품 밀도는 새로고침 때 반영
-const fpsEl = hud.querySelector<HTMLSpanElement>('#fps')!;
+const fpsEl = panel.querySelector<HTMLSpanElement>('#fps')!;
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -96,7 +149,12 @@ renderer.setAnimationLoop((now: number) => {
   if (dirLen > 0) { mx /= dirLen; mz /= dirLen; }
   const speed = hero.busy ? 0 : (input.run ? 7 : 3.5) * (input.touch ? Math.max(mag, 0.4) : 1) * (mag > 0.05 ? 1 : 0);
   jumpQueued ||= input.consume('Space');
-  if (input.consume('KeyE') && player.grounded) hero.once('Wave');
+  const near = nearestDino();
+  if (input.consume('KeyE') && player.grounded && !hero.busy) {
+    if (near) interact(near);
+    else hero.once('Wave');
+  }
+  hud.prompt(near ? `${input.touch ? '🤚' : 'E'} ${heldFood ? `${FOODS[heldFood].emoji} 먹이 주기` : '쓰다듬기'} · ${near.species.name} ♡${near.affection}` : null);
   acc += dt;
   let steps = 0;
   while (acc >= world.timestep && steps++ < 5) {
@@ -116,6 +174,11 @@ renderer.setAnimationLoop((now: number) => {
   else hero.loop(speed > 5 ? 'Run' : 'Walk', input.touch ? Math.max(mag, 0.6) : 1);
   hero.update(dt);
   orbit.update(dt, p.x, p.y, p.z);
+
+  const running = speed > 5;
+  for (const d of dinos) d.update(dt, { x: p.x, z: p.z, running });
+  const picked = foods.update(dt, player.collider, heldFood === null);
+  if (picked) { heldFood = picked.food; hud.setHeld(heldFood); hud.toast(`${FOODS[heldFood].emoji} ${FOODS[heldFood].name}을(를) 주웠어요`); }
   env.sun.position.set(p.x + 30, p.y + 60, p.z + 20);
   env.sun.target.position.set(p.x, p.y, p.z);
   env.flame.scale.y = 1 + Math.sin(now * 0.012) * 0.15;
@@ -134,6 +197,9 @@ if (DEBUG) {
     get player() { const p = player.position; return { ...p, grounded: player.grounded, anim: hero.role, yaw: heroYaw }; },
     get camera() { return { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: orbit.yaw }; },
     setCameraYaw: (y: number) => { orbit.yaw = y; },
+    get held() { return heldFood; },
+    get dinos() { return dinos.map((d) => ({ id: d.species.id, ...d.position, state: d.state, affection: d.affection, anim: d.anim.role })); },
+    get foods() { return foods.items.map((f) => ({ food: f.food, x: f.x, z: f.z, active: !f.respawnAt })); },
     groundAt: (x: number, z: number) => terrain.heightAt(x, z),
     teleport: (x: number, z: number) => player.teleport(x, terrain.heightAt(x, z) + 1, z),
   };
