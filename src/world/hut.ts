@@ -3,7 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { color, float, fract, mix, positionLocal, smoothstep, mx_noise_float, vec3 } from 'three/tsl';
 import type { Terrain } from './terrain';
 
-/** 캠프 오두막: 공이 들어 있는 작은 창고. 동쪽(+x) 벽의 문은 회전 관절로 안쪽으로 0~110° 열린다 */
+/** 캠프 오두막: 공이 들어 있는 작은 창고. 동쪽(+x) 벽의 문은 회전 관절로 안팎 양쪽으로 110°까지 열린다(밀면 열리고 저절로 닫힘) */
 export const HUT = { x: -7.5, z: 4.5, w: 2.8, d: 2.6, h: 2.3, doorW: 1.0, doorH: 2.0 } as const;
 
 /** 나무판 무늬(가로줄 또는 세로줄) — 텍스처 없이 TSL */
@@ -26,6 +26,10 @@ export interface Hut {
   update(): void;
   /** 문 열림 각도(도) — 확인용 */
   readonly doorAngle: number;
+  /** 이 자리가 오두막 안인가 */
+  contains(x: number, z: number): boolean;
+  /** 안에 들어가면 지붕을 숨겨 위에서 내려다보게 */
+  setRoofVisible(v: boolean): void;
 }
 
 export function createHut(scene: THREE.Scene, world: RAPIER.World, terrain: Terrain): Hut {
@@ -70,12 +74,14 @@ export function createHut(scene: THREE.Scene, world: RAPIER.World, terrain: Terr
   box(T, lintel, doorW + 0.04, w / 2, floorY + doorH + lintel / 2, 0, wallMat);
   // 박공지붕(충돌 없음): 판 두 장
   const roofW = Math.hypot(w / 2 + 0.35, 0.9);
+  const roofParts: THREE.Object3D[] = [];
   for (const s of [-1, 1]) {
     const r = new THREE.Mesh(new THREE.BoxGeometry(roofW, 0.08, d + 0.5), roofMat);
     r.position.set((s * (w / 2 + 0.35)) / 2, floorY + h + 0.45, 0);
     r.rotation.z = -s * Math.atan2(0.9, w / 2 + 0.35);
     r.castShadow = r.receiveShadow = true;
     group.add(r);
+    roofParts.push(r);
   }
   // 박공 삼각 벽
   const gable = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(0, 0.85)]);
@@ -84,6 +90,7 @@ export function createHut(scene: THREE.Scene, world: RAPIER.World, terrain: Terr
     g.position.set(0, floorY + h, (s * d) / 2);
     g.material.side = THREE.DoubleSide;
     group.add(g);
+    roofParts.push(g);
   }
   group.position.set(cx, 0, cz);
   scene.add(group);
@@ -99,8 +106,8 @@ export function createHut(scene: THREE.Scene, world: RAPIER.World, terrain: Terr
     RAPIER.JointData.revolute({ x: hingeX, y: doorY, z: hingeZ }, { x: 0, y: 0, z: -doorW / 2 }, { x: 0, y: 1, z: 0 }),
     fixed, doorBody, true,
   ) as RAPIER.RevoluteImpulseJoint;
-  // +y 축으로 음의 각도 = 안쪽(서쪽)으로 열림. 0~110° 에서 멈춘다
-  joint.setLimits(-(110 * Math.PI) / 180, 0);
+  // 음의 각도 = 안쪽(서쪽), 양의 각도 = 바깥쪽. 안에서 밀어도 열려야 나올 수 있다
+  joint.setLimits(-(110 * Math.PI) / 180, (110 * Math.PI) / 180);
   // 문은 천천히 저절로 닫힌다(약한 위치 모터)
   joint.configureMotorPosition(0, 6, 4);
   joint.setContactsEnabled(false);
@@ -124,6 +131,8 @@ export function createHut(scene: THREE.Scene, world: RAPIER.World, terrain: Terr
       door.position.set(t.x, t.y, t.z);
       door.quaternion.set(r.x, r.y, r.z, r.w);
     },
+    contains(x, z) { return Math.abs(x - cx) < w / 2 && Math.abs(z - cz) < d / 2; },
+    setRoofVisible(v) { for (const r of roofParts) r.visible = v; },
     get doorAngle() {
       const r = doorBody.rotation();
       e.setFromQuaternion(q.set(r.x, r.y, r.z, r.w), 'YXZ');

@@ -22,6 +22,9 @@ export class OrbitFollowCamera {
   private shownDistance = 7.5;
   private dir = new THREE.Vector3();
   occlude?: Occluder;
+  /** 오두막·텐트 안: 지붕을 숨기고 위에서 내려다본다(벽에 카메라가 갇히지 않게) */
+  indoor = false;
+  private shownPitch = 0.35;
 
   constructor(camera: THREE.PerspectiveCamera, el: HTMLElement, groundAt: (x: number, z: number) => number) {
     this.camera = camera;
@@ -51,11 +54,13 @@ export class OrbitFollowCamera {
   update(dt: number, x: number, y: number, z: number) {
     this.target.lerp(new THREE.Vector3(x, y + 1.4, z), 1 - Math.exp(-dt * 12));
     if (this.target.lengthSq() === 0) this.target.set(x, y + 1.4, z);
-    const cp = Math.cos(this.pitch);
-    this.dir.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
-    // 막힌 곳 0.35m 앞까지(가까워도 1.2m), 당길 때는 바로, 물러날 때는 부드럽게
-    const hit = this.occlude ? this.occlude(this.target, this.dir, this.distance + 0.35) : Infinity;
-    const want = Math.max(1.2, Math.min(this.distance, hit - 0.35));
+    this.shownPitch = THREE.MathUtils.lerp(this.shownPitch, this.indoor ? Math.max(this.pitch, 1.15) : this.pitch, 1 - Math.exp(-dt * 5));
+    const pitch = this.shownPitch, cp = Math.cos(pitch);
+    this.dir.set(Math.sin(this.yaw) * cp, Math.sin(pitch), Math.cos(this.yaw) * cp);
+    // 막힌 곳 0.35m 앞까지(가까워도 1.2m), 당길 때는 바로, 물러날 때는 부드럽게. 실내에서는 벽 위로 넘겨 보므로 가림 검사 안 함
+    const far = this.indoor ? Math.min(this.distance, 5.5) : this.distance;
+    const hit = this.occlude && !this.indoor ? this.occlude(this.target, this.dir, far + 0.35) : Infinity;
+    const want = Math.max(1.2, Math.min(far, hit - 0.35));
     this.shownDistance = want < this.shownDistance ? want : THREE.MathUtils.lerp(this.shownDistance, want, 1 - Math.exp(-dt * 4));
     const d = this.shownDistance;
     let cx = this.target.x + this.dir.x * d;

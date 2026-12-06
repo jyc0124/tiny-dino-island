@@ -1,5 +1,7 @@
 import { isMobile } from '../lib/quality';
 
+/** 게임에서 쓰는 키만 받는다(한/영·Alt 같은 키는 keyup 이 오지 않을 때가 있어 '눌린 채'로 남는다) */
+const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space', 'Tab', 'KeyE', 'KeyF']);
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
 
 /** 키보드 + 터치(가상 조이스틱·버튼) 입력 */
@@ -17,7 +19,7 @@ export class Input {
   constructor() {
     addEventListener('keydown', (e) => {
       // 글자 입력 칸(방명록 등)이나 ⌘/Ctrl 단축키는 게임 조작으로 받지 않는다
-      if (typing(e.target) || e.metaKey || e.ctrlKey) return;
+      if (typing(e.target) || e.metaKey || e.ctrlKey || !GAME_KEYS.has(e.code)) return;
       if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);

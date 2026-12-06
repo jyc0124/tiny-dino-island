@@ -115,3 +115,7 @@ canvas { display: block; touch-action: none; }
 .rank .nick { min-width: 60%; font-weight: 600; }
 .festival-time { font-size: 18px; margin: 4px 0 10px; }
 .festival-time b { color: #e25d82; }
+
+/* 텐트에서 쉬기: 잠깐 어두워졌다 밝아짐 */
+.sleep-fade { position: fixed; inset: 0; background: #0d1226; opacity: 0; pointer-events: none; transition: opacity 0.6s ease; z-index: 30; }
+.sleep-fade.on { opacity: 0.92; }

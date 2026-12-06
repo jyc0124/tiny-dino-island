@@ -175,6 +175,33 @@ function nearestDino() {
   return best;
 }
 
+// 실내(오두막·텐트): 지붕을 숨기고 카메라를 위로. 텐트에서는 E로 쉬기
+let inHut = false, inTent = false;
+const REST_COOLDOWN = 120_000;
+let lastRest = -Infinity;
+const sleepFade = document.createElement('div');
+sleepFade.className = 'sleep-fade';
+document.body.appendChild(sleepFade);
+/** 텐트에서 쉬기: 공룡별 '하루 쓰다듬기 한도'를 다시 채운다(2분에 한 번) */
+function rest() {
+  const now = performance.now();
+  const wait = Math.ceil((REST_COOLDOWN - (now - lastRest)) / 1000);
+  if (wait > 0) { hud.toast(`😌 아직 졸리지 않아요. ${wait}초 뒤에 다시 쉴 수 있어요`); return; }
+  lastRest = now;
+  sleepFade.classList.add('on');
+  setTimeout(() => {
+    for (const d of dinos) d.petGained = 0;
+    sleepFade.classList.remove('on');
+    hud.toast('😴 텐트에서 푹 쉬었어요! 공룡들을 다시 쓰다듬을 수 있어요');
+  }, 1400);
+}
+function updateIndoor(x: number, z: number) {
+  const h = hut.contains(x, z), t = env.tent.contains(x, z);
+  if (h !== inHut) { inHut = h; hut.setRoofVisible(!h); }
+  if (t !== inTent) { inTent = t; env.tent.setInside(t); }
+  orbit.indoor = inHut || inTent;
+}
+
 /** 캠프 게시판 앞인가 */
 function nearSign() {
   const p = player.position;
@@ -278,11 +305,13 @@ renderer.setAnimationLoop((now: number) => {
   if (input.consume('KeyE') && player.grounded && !hero.busy) {
     if (near) interact(near);
     else if (nearSign()) board.show('guest');
+    else if (inTent) rest();
     else hero.once('Wave');
   }
   const charge = companions.charge;
   if (charge !== null) hud.prompt(`⚾ 던질 힘 ${'█'.repeat(Math.round(charge * 8))}${'░'.repeat(8 - Math.round(charge * 8))}`);
   else if (!near && nearSign()) hud.prompt(`${input.touch ? '🤚' : 'E'} 캠프 게시판 · 방명록 · 랭킹`);
+  else if (!near && inTent) hud.prompt(`${input.touch ? '🤚' : 'E'} 텐트에서 쉬기 · 쓰다듬기 횟수 다시 채우기`);
   else hud.prompt(near ? `${input.touch ? '🤚' : 'E'} ${heldFood ? `${FOODS[heldFood].emoji} 먹이 주기` : '쓰다듬기'} · ${near.species.name} ♡${near.affection}` : null);
   acc += dt;
   let steps = 0;
@@ -307,6 +336,7 @@ renderer.setAnimationLoop((now: number) => {
   const running = speed > 5;
   for (const d of dinos) d.update(dt, { x: p.x, z: p.z, running });
   hut.update();
+  updateIndoor(p.x, p.z);
   ball.update(dt, (x, z) => terrain.heightAt(x, z), SEA_LEVEL);
   const picked = foods.update(dt, player.collider, heldFood === null);
   const entered = zoneSensors.update(player.collider);

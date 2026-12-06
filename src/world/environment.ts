@@ -36,10 +36,28 @@ export function createEnvironment(scene: THREE.Scene, world: RAPIER.World, terra
 
   // 캠프: 텐트 · 모닥불 · 게시판
   const campY = terrain.heightAt(0, 0);
-  const tent = makeTent();
-  tent.position.set(-4, campY, -3); tent.rotation.y = Math.PI / 4;
-  world.createCollider(RAPIER.ColliderDesc.cuboid(1.3, 0.95, 1.5).setTranslation(-4, campY + 0.95, -3)
-    .setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 4, 0))));
+  // 텐트: 사람이 들어갈 수 있게 1.2배. 앞(문)은 캠프 가운데를 향한다.
+  // 충돌체는 지붕 천 두 장(비스듬한 판) + 뒷벽만 — 앞은 열려 있어 걸어 들어갈 수 있다
+  const TS = 1.2;
+  const tentObj = makeTent();
+  const tent = tentObj.group;
+  tent.position.set(-4, campY, -3); tent.rotation.y = Math.PI / 4; tent.scale.setScalar(TS);
+  {
+    const { L, W, H } = TENT, hw = (W / 2) * TS, h = H * TS, l = (L / 2) * TS;
+    const qTent = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 4, 0));
+    const slope = Math.atan2(h, hw), half = Math.hypot(hw, h) / 2, T = 0.06;
+    const add = (hx: number, hy: number, hz: number, local: THREE.Vector3, rotZ: number) => {
+      const wp = local.applyQuaternion(qTent).add(tent.position);
+      const q = qTent.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rotZ)));
+      world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(wp.x, wp.y, wp.z).setRotation(q));
+    };
+    for (const sd of [-1, 1]) {
+      // 판의 안쪽 면이 천과 겹치도록 두께만큼 바깥으로
+      const nx = sd * Math.sin(slope) * T, ny = Math.cos(slope) * T;
+      add(half, T, l, new THREE.Vector3(sd * hw / 2 + nx, h / 2 + ny, 0), -sd * slope);
+    }
+    add(hw * 0.7, h / 2, T, new THREE.Vector3(0, h / 2, -l + 0.05), 0);
+  }
   const fire = new THREE.Group();
   for (let i = 0; i < 6; i++) {
     const log = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.2, 5), new THREE.MeshStandardMaterial({ color: '#5a3d2a', roughness: 0.95 }));
@@ -74,23 +92,65 @@ export function createEnvironment(scene: THREE.Scene, world: RAPIER.World, terra
   const sign = new THREE.Group();
   const post = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.6, 0.15), new THREE.MeshStandardMaterial({ color: '#a77b5a' }));
   post.position.y = 0.8;
-  const board = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.1), new THREE.MeshStandardMaterial({ color: '#f6e7c8' }));
+  const plain = new THREE.MeshStandardMaterial({ color: '#f6e7c8' });
+  const face = new THREE.MeshStandardMaterial({ map: signTexture(), roughness: 0.9 });
+  // 상자 면 순서: +x, -x, +y, -y, +z, -z → 앞뒤 두 면에 글자
+  const board = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.1), [plain, plain, plain, plain, face, face]);
   board.position.y = 1.5;
   sign.add(post, board); sign.position.set(4, campY, -4); sign.rotation.y = -0.6; sign.castShadow = true;
   world.createCollider(RAPIER.ColliderDesc.cuboid(0.8, 1, 0.15).setTranslation(4, campY + 1, -4).setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.6, 0))));
   scene.add(tent, fire, sign);
 
   /** 풀이 뚫고 나오면 안 되는 자리(텐트·모닥불·게시판) */
-  const grassHoles = [{ x: -4, z: -3, r: 2.1 }, { x: 3, z: 2, r: 1.0 }, { x: 4, z: -4, r: 0.4 }];
-  return { sun, hemi, flame, grassHoles, sign: { x: 4, z: -4 }, fire: { x: 3, z: 2 } };
+  const grassHoles = [{ x: -4, z: -3, r: 2.5 }, { x: 3, z: 2, r: 1.0 }, { x: 4, z: -4, r: 0.4 }];
+  const tentInv = new THREE.Matrix4();
+  const tmpV = new THREE.Vector3();
+  const tentApi = {
+    /** 이 자리가 텐트 안인가 */
+    contains(x: number, z: number) {
+      tent.updateMatrixWorld();
+      tmpV.set(x, campY, z).applyMatrix4(tentInv.copy(tent.matrixWorld).invert());
+      return Math.abs(tmpV.x) < TENT.W * 0.32 && Math.abs(tmpV.z) < TENT.L / 2;
+    },
+    /** 안에 있으면 천을 반투명하게(위에서 내려다볼 수 있게) */
+    setInside(v: boolean) { tentObj.setSeeThrough(v); },
+  };
+  return { sun, hemi, flame, grassHoles, sign: { x: 4, z: -4 }, fire: { x: 3, z: 2 }, tent: tentApi };
 }
 
 /**
  * A자 텐트: 천 두 장이 용마루에서 내려와 가운데가 살짝 처지고, 앞쪽은 열린 문(어두운 안쪽),
  * 용마루·기둥은 나무, 모서리 말뚝과 줄. 천은 촘촘한 결 무늬로 거칠게.
  */
+const TENT = { L: 3.0, W: 2.6, H: 1.9 } as const;
+
+/** 캠프 게시판 글자(캔버스 → 텍스처) */
+function signTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 288;
+  const g = cv.getContext('2d')!;
+  const font = (px: number, w = 700) => `${w} ${px}px 'Pretendard Variable', Pretendard, system-ui, sans-serif`;
+  const draw = () => {
+    g.fillStyle = '#f6e7c8'; g.fillRect(0, 0, cv.width, cv.height);
+    g.strokeStyle = '#a77b5a'; g.lineWidth = 14; g.strokeRect(7, 7, cv.width - 14, cv.height - 14);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#4a3627'; g.font = font(64); g.fillText('캠프 게시판', 256, 96);
+    g.font = font(40, 600); g.fillText('✍️ 방명록 · 🏆 랭킹', 256, 172);
+    g.fillStyle = '#7a5d45'; g.font = font(32, 500); g.fillText('가까이 와서 E', 256, 232);
+  };
+  draw();
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  // Pretendard 는 쓰는 글자 묶음만 받아 오므로, 이 글자들을 먼저 불러온 뒤 다시 그린다
+  const text = '캠프 게시판 방명록 랭킹 가까이 와서 E';
+  Promise.all([font(64), font(40, 600), font(32, 500)].map((f) => document.fonts.load(f, text)))
+    .then(() => { draw(); tex.needsUpdate = true; }).catch(() => { /* 기본 글꼴로 둔다 */ });
+  return tex;
+}
+
 function makeTent() {
-  const L = 3.0, W = 2.6, H = 1.9, SEG = 12;
+  const { L, W, H } = TENT, SEG = 12;
   const group = new THREE.Group();
   const canvas = new THREE.MeshStandardMaterial({ color: '#9c7a4e', roughness: 0.95, side: THREE.DoubleSide });
   const inside = new THREE.MeshStandardMaterial({ color: '#2a2219', roughness: 1, side: THREE.DoubleSide });
@@ -165,5 +225,13 @@ function makeTent() {
 
   group.add(roofMesh, back, door, flapL, flapR, ...poles, ridge, ...extras);
   group.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  return group;
+  return {
+    group,
+    setSeeThrough(v: boolean) {
+      for (const m of [canvas, inside]) { m.transparent = v; m.opacity = v ? 0.22 : 1; m.depthWrite = !v; m.needsUpdate = true; }
+      door.visible = !v;
+      ridge.visible = !v; // 위에서 볼 때 주인공을 가로지르지 않게
+      for (const pl of poles) pl.visible = !v;
+    },
+  };
 }
