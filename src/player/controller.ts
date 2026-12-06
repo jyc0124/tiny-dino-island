@@ -26,6 +26,7 @@ export class PlayerController {
     this.kcc.enableAutostep(0.45, 0.25, true);
     this.kcc.enableSnapToGround(0.5);
     this.kcc.setApplyImpulsesToDynamicBodies(true);
+    this.kcc.setCharacterMass(70); // 문·공을 밀 때 쓰는 질량(kg)
   }
 
   /** vx, vz: 원하는 수평 속도(m/s) */

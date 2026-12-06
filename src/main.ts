@@ -25,6 +25,10 @@ import { ZONES } from './world/zones';
 import { Hud } from './ui/hud';
 import { BondUi } from './ui/bonds';
 import { ZoneSensors } from './world/zoneSensors';
+import { createHut } from './world/hut';
+import { Ball } from './world/ball';
+import { SEA_LEVEL } from './world/water';
+import { Companions } from './play/companions';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -54,7 +58,10 @@ const post = new PostFX(renderer, scene, camera);
 let quality: QualityLevel = defaultQuality();
 const terrainLook = new TerrainMaterials(terrain.mesh, terrain.vertexMaterial);
 const props = createProps(scene, world, terrain, QUALITY[quality].propDensity, terrainLook.rockPlain);
-grass.addHoles([...props.grassHoles, ...env.grassHoles]);
+// 캠프 오두막(문: 회전 관절) + 안에 든 공(강체 + CCD)
+const hut = createHut(scene, world, terrain);
+const ball = new Ball(scene, world, hut.ballHome);
+grass.addHoles([...props.grassHoles, ...env.grassHoles, hut.grassHole]);
 terrainLook.addRocks(props.rockMeshes);
 
 // 주인공: 캐릭터 컨트롤러 + 탐험가 모델
@@ -83,6 +90,15 @@ const hud = new Hud();
 const bondUi = new BondUi(dinos);
 bondUi.refresh();
 const zoneSensors = new ZoneSensors(world, terrain);
+const companions = new Companions({
+  dinos, ball, hud,
+  player: () => player.position,
+  forward: () => orbit.forward,
+  gesture: (role) => hero.once(role),
+  onAffection: () => bondUi.refresh(),
+  canvas: renderer.domElement,
+});
+input.onHold('ball', () => companions.beginCharge(), () => companions.endCharge());
 
 /** 가장 가까운(상호작용 가능한) 공룡 */
 function nearestDino() {
@@ -146,7 +162,7 @@ const panel = document.createElement('div');
 panel.className = 'hud';
 panel.innerHTML = `<b>Tiny Dino Island</b> · <span id="backend">${backend}</span> · 목표 ${TARGET_FPS}fps<span id="fps"></span>
   <label>품질<select id="q">${Object.entries(QUALITY).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select></label>
-  <div class="hint">${input.touch ? '왼쪽 조이스틱 이동 · 오른쪽 드래그 카메라' : 'WASD 이동 · Shift 달리기 · Space 점프 · 드래그 카메라 · E 쓰다듬기/먹이 주기'}</div>`;
+  <div class="hint">${input.touch ? '왼쪽 조이스틱 이동 · 오른쪽 드래그 카메라' : 'WASD 이동 · Shift 달리기 · Space 점프 · 드래그 카메라 · E 쓰다듬기/먹이 · F 휘파람 · 클릭 길게 공 던지기'}</div>`;
 document.body.appendChild(panel);
 const select = panel.querySelector<HTMLSelectElement>('#q')!;
 select.value = quality;
@@ -182,12 +198,16 @@ renderer.setAnimationLoop((now: number) => {
   if (dirLen > 0) { mx /= dirLen; mz /= dirLen; }
   const speed = hero.busy ? 0 : (input.run ? 7 : 3.5) * (input.touch ? Math.max(mag, 0.4) : 1) * (mag > 0.05 ? 1 : 0);
   jumpQueued ||= input.consume('Space');
+  if (input.consume('KeyF') && !hero.busy) companions.whistle();
+  companions.update();
   const near = nearestDino();
   if (input.consume('KeyE') && player.grounded && !hero.busy) {
     if (near) interact(near);
     else hero.once('Wave');
   }
-  hud.prompt(near ? `${input.touch ? '🤚' : 'E'} ${heldFood ? `${FOODS[heldFood].emoji} 먹이 주기` : '쓰다듬기'} · ${near.species.name} ♡${near.affection}` : null);
+  const charge = companions.charge;
+  if (charge !== null) hud.prompt(`⚾ 던질 힘 ${'█'.repeat(Math.round(charge * 8))}${'░'.repeat(8 - Math.round(charge * 8))}`);
+  else hud.prompt(near ? `${input.touch ? '🤚' : 'E'} ${heldFood ? `${FOODS[heldFood].emoji} 먹이 주기` : '쓰다듬기'} · ${near.species.name} ♡${near.affection}` : null);
   acc += dt;
   let steps = 0;
   while (acc >= world.timestep && steps++ < 5) {
@@ -210,6 +230,8 @@ renderer.setAnimationLoop((now: number) => {
 
   const running = speed > 5;
   for (const d of dinos) d.update(dt, { x: p.x, z: p.z, running });
+  hut.update();
+  ball.update(dt, (x, z) => terrain.heightAt(x, z), SEA_LEVEL);
   const picked = foods.update(dt, player.collider, heldFood === null);
   const entered = zoneSensors.update(player.collider);
   if (entered) hud.toast(`📍 ${ZONES[entered].name}`);
@@ -261,6 +283,14 @@ if (DEBUG) {
     get dinos() { return dinos.map((d) => ({ id: d.species.id, ...d.position, state: d.state, affection: d.affection, anim: d.anim.role })); },
     get foods() { return foods.items.map((f) => ({ food: f.food, x: f.x, z: f.z, active: !f.respawnAt })); },
     groundAt: (x: number, z: number) => terrain.heightAt(x, z),
+    get ball() { return { state: ball.state, landed: ball.landed, ...ball.position }; },
+    get door() { return hut.doorAngle; },
+    get followers() { return companions.followers.map((d) => d.species.id); },
+    setAffection: (id: string, v: number) => { const d = dinos.find((k) => k.species.id === id); if (d) { d.affection = v; bondUi.refresh(); } },
+    giveBall: () => { ball.pickUp(); hud.setBall(true); },
+    throwBall: (power = 0.6) => { companions.beginCharge(); (companions as unknown as { chargeStart: number }).chargeStart = performance.now() - power * 900; companions.endCharge(); },
+    whistle: () => companions.whistle(),
+    setHeroYaw: (y: number) => { heroYaw = y; },
     /** GPU 부하 측정(?gpu 필요): 프레임 제한 없이 n 장을 그려 장당 GPU 시간(ms) 평균 */
     bench: async (n = 40) => {
       benchPaused = true;

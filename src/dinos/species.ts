@@ -38,6 +38,12 @@ export const FOODS: Record<FoodId, Food> = {
 export const BOND = {
   max: 5,
   friend: 3,
+  /** 단짝: 공 물어오기 */
+  bestie: 4,
+  /** 공 한 번 가져올 때 */
+  fetch: 0.5,
+  /** 동행은 최대 2마리 */
+  maxFollowers: 2,
   /** 하루(접속 1회)에 쓰다듬기로 오를 수 있는 최대치 */
   petCap: 2,
   favoriteFood: 2,

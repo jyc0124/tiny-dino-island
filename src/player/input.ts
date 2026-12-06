@@ -5,6 +5,8 @@ export class Input {
   private keys = new Set<string>();
   private pressed = new Set<string>();
   private stick = { x: 0, z: 0 };
+  /** 길게 누르는 버튼(⚾): 이름 → [누름, 뗌] */
+  private holds = new Map<string, [() => void, () => void]>();
   moveX = 0;
   moveZ = 0;
   run = false;
@@ -27,6 +29,8 @@ export class Input {
     ui.className = 'touch';
     ui.innerHTML = `<div class="stick"><div class="knob"></div></div>
       <div class="buttons">
+        <button data-code="KeyF" aria-label="휘파람">🎵</button>
+        <button data-hold="ball" aria-label="공 던지기(길게 눌렀다 떼기)">⚾</button>
         <button data-code="KeyE" aria-label="상호작용">🤚</button>
         <button data-code="Space" aria-label="점프">⤒</button>
       </div>`;
@@ -48,10 +52,20 @@ export class Input {
     const end = (e: PointerEvent) => { if (e.pointerId !== id) return; id = null; this.stick = { x: 0, z: 0 }; knob.style.transform = ''; };
     stick.addEventListener('pointerup', end);
     stick.addEventListener('pointercancel', end);
-    ui.querySelectorAll<HTMLButtonElement>('button').forEach((b) =>
+    ui.querySelectorAll<HTMLButtonElement>('button[data-code]').forEach((b) =>
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.pressed.add(b.dataset.code!); }),
     );
+    ui.querySelectorAll<HTMLButtonElement>('button[data-hold]').forEach((b) => {
+      const name = b.dataset.hold!;
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.holds.get(name)?.[0](); });
+      const up = (e: PointerEvent) => { e.preventDefault(); this.holds.get(name)?.[1](); };
+      b.addEventListener('pointerup', up);
+      b.addEventListener('pointercancel', up);
+    });
   }
+
+  /** 터치 버튼 길게 누르기 연결 */
+  onHold(name: string, down: () => void, up: () => void) { this.holds.set(name, [down, up]); }
 
   /** 프레임마다 한 번 호출 */
   update() {

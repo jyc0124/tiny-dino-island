@@ -6,6 +6,8 @@ export class Hud {
   private promptEl = document.createElement('div');
   private toastEl = document.createElement('div');
   private toastTimer = 0;
+  private food: FoodId | null = null;
+  private ball = false;
 
   constructor() {
     this.held.className = 'held';
@@ -16,8 +18,15 @@ export class Hud {
     this.prompt(null);
   }
 
-  setHeld(food: FoodId | null) {
-    this.held.textContent = food ? `${FOODS[food].emoji} ${FOODS[food].name} 들고 있음` : '🤲 빈손';
+  setHeld(food: FoodId | null) { this.food = food; this.renderHeld(); }
+
+  setBall(has: boolean) { this.ball = has; this.renderHeld(); }
+
+  private renderHeld() {
+    const parts = [];
+    if (this.food) parts.push(`${FOODS[this.food].emoji} ${FOODS[this.food].name}`);
+    if (this.ball) parts.push('⚽ 공');
+    this.held.textContent = parts.length ? `${parts.join(' · ')} 들고 있음` : '🤲 빈손';
   }
 
   prompt(text: string | null) {

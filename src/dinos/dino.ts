@@ -6,7 +6,16 @@ import type { Terrain } from '../world/terrain';
 import { ZONES } from '../world/zones';
 import { BOND, type Species } from './species';
 
-export type DinoState = 'wander' | 'idle' | 'alert' | 'flee' | 'approach' | 'happy';
+export type DinoState = 'wander' | 'idle' | 'alert' | 'flee' | 'approach' | 'happy' | 'follow' | 'fetch' | 'bring';
+
+/** 공 물어오기에 필요한 것: 공 위치를 읽고, 입에 물고, 놓는다 (ball.ts 가 구현) */
+export interface FetchBall {
+  readonly position: { x: number; y: number; z: number };
+  carry(x: number, y: number, z: number): void;
+  drop(x: number, y: number, z: number): void;
+  /** 뿔로 튕기기: 공을 liftY 높이로 올린 뒤 속도를 준다 */
+  bounce(vx: number, vy: number, vz: number, liftY: number): void;
+}
 
 const GRAVITY = 22;
 
@@ -23,12 +32,23 @@ export class Dino {
   state: DinoState = 'idle';
   affection = 0;
   petGained = 0;
+  /** 휘파람으로 동행 중인가 (순간 상태 — DB에 쓰지 않음) */
+  following = false;
+  /** 동행 줄에서 몇 번째인가 (0·1) — 나란히 서지 않게 거리를 다르게 */
+  followSlot = 0;
+  /** 물어오는 중인 공 */
+  private ball: FetchBall | null = null;
+  /** 공을 가져다줬을 때 (친밀도 오름) */
+  onFetched?: (d: Dino) => void;
   private yaw = Math.random() * Math.PI * 2;
   private target = new THREE.Vector2();
   private stateTime = 0;
   private thinkTime = 0;
   private vy = 0;
   private stuckTime = 0;
+  /** 막혔을 때 옆으로 돌아가기: 남은 시간·방향 */
+  private detourTime = 0;
+  private detourSign = 1;
   private speed = 0;
   private terrain: Terrain;
 
@@ -57,6 +77,15 @@ export class Dino {
     return { x: p.x, y: p.y - this.half - this.species.radius, z: p.z };
   }
   get isFriend() { return this.affection >= BOND.friend; }
+  /** 단짝(♡4 이상): 공 물어오기 가능 */
+  get isBestie() { return this.affection >= BOND.bestie; }
+  get busyFetching() { return this.ball !== null; }
+
+  /** 공을 쫓아가 가져오게 한다 */
+  fetch(ball: FetchBall) {
+    this.ball = ball;
+    this.enter('fetch');
+  }
 
   /** 반가움 표현 (쓰다듬기·먹이 뒤) */
   cheer(big = false) {
@@ -83,11 +112,21 @@ export class Dino {
     let face: number | null = null;
     const tx = this.target.x - p.x, tz = this.target.y - p.z;
     const tdist = Math.hypot(tx, tz);
-    if (this.state === 'wander' || this.state === 'flee' || this.state === 'approach') {
-      const stopAt = this.state === 'approach' ? 2.4 + this.species.radius : 0.6;
+    if (this.state === 'fetch' || this.state === 'bring') {
+      this.updateFetch(dt, p, player);
+      const bx = this.target.x - p.x, bz = this.target.y - p.z;
+      const far = Math.hypot(bx, bz);
+      const reach = this.state === 'fetch' ? this.species.radius + 0.55 : 1.6 + this.species.radius;
+      if (far > reach) { speed = this.species.run * (this.state === 'bring' ? 0.75 : 1); face = Math.atan2(bx, bz); }
+    } else if (this.state === 'wander' || this.state === 'flee' || this.state === 'approach' || this.state === 'follow') {
+      const stopAt = this.state === 'approach' ? 2.4 + this.species.radius
+        : this.state === 'follow' ? 2.2 + this.species.radius + this.followSlot * 1.6 : 0.6;
       if (tdist > stopAt) {
-        speed = this.state === 'flee' ? this.species.run : this.species.walk;
+        speed = this.state === 'flee' ? this.species.run
+          : this.state === 'follow' ? (tdist > stopAt + 5 ? this.species.run : this.species.walk * 1.4) : this.species.walk;
         face = Math.atan2(tx, tz);
+      } else if (this.state === 'follow') {
+        face = Math.atan2(dx, dz);
       } else if (this.state === 'approach') {
         face = Math.atan2(dx, dz);
       } else {
@@ -97,6 +136,7 @@ export class Dino {
     } else if (this.state === 'alert' || this.state === 'happy') {
       face = Math.atan2(dx, dz);
     }
+    if (face !== null && speed > 0 && this.detourTime > 0) { face += this.detourSign * 1.05; this.detourTime -= dt; }
     if (face !== null) this.yaw = lerpAngle(this.yaw, face, 1 - Math.exp(-dt * 6));
 
     const vx = speed ? Math.sin(this.yaw) * speed : 0;
@@ -109,7 +149,14 @@ export class Dino {
     // 막혀서 못 가면 새 목표
     if (speed > 0 && Math.hypot(m.x, m.z) < speed * dt * 0.3) {
       this.stuckTime += dt;
-      if (this.stuckTime > 0.8) { this.pickWanderTarget(home); this.stuckTime = 0; }
+      if (this.stuckTime > 0.6) {
+        if (this.state === 'fetch' || this.state === 'bring' || this.state === 'follow') {
+          // 목표가 정해진 이동은 목표를 바꾸지 않고 옆으로 비켜 돌아간다(번갈아 좌우)
+          this.detourSign = -this.detourSign;
+          this.detourTime = 1.1;
+        } else this.pickWanderTarget(home);
+        this.stuckTime = 0;
+      }
     } else this.stuckTime = 0;
     this.speed = speed;
 
@@ -117,7 +164,7 @@ export class Dino {
     this.root.position.set(p.x, p.y, p.z);
     this.root.rotation.y = this.yaw;
     if (this.state !== 'happy' || !this.anim.busy) {
-      if (this.state === 'happy' && this.stateTime > 1.2) { this.state = 'alert'; }
+      if (this.state === 'happy' && this.stateTime > 1.2) { this.state = this.following ? 'follow' : 'alert'; }
       if (this.speed === 0) this.anim.loop('Idle');
       else this.anim.loop(this.speed > this.species.walk ? 'Run' : 'Walk');
     }
@@ -126,6 +173,14 @@ export class Dino {
 
   private think(p: { x: number; z: number }, dist: number, dx: number, dz: number, running: boolean, home: { x: number; z: number; radius: number }) {
     if (this.state === 'happy' && this.stateTime < 1.2) return;
+    if (this.ball) return; // 공 물어오기 중에는 updateFetch 가 목표를 정한다
+    if (this.following) {
+      // 동행: 주인공을 목표로 (서식지 제한 없이)
+      this.target.set(p.x + dx, p.z + dz);
+      this.enter('follow');
+      return;
+    }
+    if (this.state === 'follow') this.enter('idle');
     const shy = this.affection < 1;
     if (shy && running && dist < 7) {
       // 낯가림: 뛰어오면 반대쪽으로 도망
@@ -146,6 +201,45 @@ export class Dino {
       this.enter('wander');
     } else if (this.state === 'wander' && this.stateTime > 12) {
       this.enter('idle');
+    }
+  }
+
+  /** 공 쫓기 → 물기(또는 뿔로 튕기기) → 주인공에게 가져다주기 */
+  private updateFetch(_dt: number, p: { x: number; y: number; z: number }, player: { x: number; z: number }) {
+    const ball = this.ball!;
+    const b = ball.position;
+    const mouthY = p.y + this.species.height * 0.55;
+    const fwdX = Math.sin(this.yaw), fwdZ = Math.cos(this.yaw);
+    if (this.state === 'fetch') {
+      this.target.set(b.x, b.z);
+      const d = Math.hypot(b.x - p.x, b.z - p.z);
+      if (b.y < p.y - 3 || this.stateTime > 25) { this.ball = null; this.enter('idle'); return; } // 못 가는 곳(물 아래 등)
+      if (d < this.species.radius + 0.7 && Math.abs(b.y - p.y) < this.species.height) {
+        if (this.species.id === 'triceratops') {
+          // 트리케라톱스는 뿔로 주인공 쪽으로 툭 튕겨 준다
+          // 머리 위로 올린 뒤 포물선으로 주인공 앞(2m)에 떨어지게: 비행 시간 = 2·vy/g
+          const tx = player.x - b.x, tz = player.z - b.z, l = Math.hypot(tx, tz) || 1;
+          const vy = 6.5, flight = (2 * vy) / 9.81;
+          const sp = Math.min(14, Math.max(2, (l - 2) / flight));
+          ball.bounce((tx / l) * sp, vy, (tz / l) * sp, p.y + this.species.height + 0.35);
+          this.ball = null;
+          this.anim.once('Attack');
+          this.state = 'happy'; this.stateTime = 0;
+          this.onFetched?.(this);
+          return;
+        }
+        this.enter('bring');
+      }
+    } else {
+      // 입에 물고 주인공에게
+      ball.carry(p.x + fwdX * (this.species.radius + 0.25), mouthY, p.z + fwdZ * (this.species.radius + 0.25));
+      this.target.set(player.x, player.z);
+      if (Math.hypot(player.x - p.x, player.z - p.z) < 2.0 + this.species.radius) {
+        ball.drop(p.x + fwdX * (this.species.radius + 0.5), mouthY, p.z + fwdZ * (this.species.radius + 0.5));
+        this.ball = null;
+        this.cheer();
+        this.onFetched?.(this);
+      }
     }
   }
 
