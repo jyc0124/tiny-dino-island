@@ -52,12 +52,18 @@ canvas { display: block; touch-action: none; }
 .bonds .title { font-weight: 700; margin-bottom: 4px; }
 .bonds .row { display: flex; gap: 8px; justify-content: space-between; opacity: 0.75; }
 .bonds .row.friend { opacity: 1; font-weight: 600; }
-.bonds .hearts { color: #ff7a9a; letter-spacing: 1px; }
+.hearts { color: #ff6f92; letter-spacing: 1px; white-space: nowrap; }
+.hearts i { font-style: normal; }
+.hearts i.empty { color: #e7a9b8; }
+/* 반 칸: 왼쪽 반만 칠한 하트 */
+.hearts i.half { background: linear-gradient(90deg, #ff6f92 50%, #f3c9d3 50%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .dino-label {
   position: fixed; left: 0; top: 0; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
   background: rgb(255 255 255 / 0.85); font-size: 12px; pointer-events: none;
 }
-.dino-label b { color: #ff7a9a; font-weight: 400; }
+.dino-label small { color: #8a7f95; font-size: 11px; margin: 0 2px; }
+/* 아직 친구가 아닌 공룡: 이름표를 흐리게 */
+.dino-label.stranger { background: rgb(255 255 255 / 0.6); color: #6f6878; }
 @media (max-width: 600px) {
   .bonds { top: auto; bottom: 170px; right: 8px; font-size: 12px; min-width: 160px; }
 }

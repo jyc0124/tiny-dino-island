@@ -1,5 +1,6 @@
 import type { Dino } from '../dinos/dino';
-import { BOND, FOODS, type DinoId } from '../dinos/species';
+import { BOND, FOODS, stageName, type DinoId } from '../dinos/species';
+import { hearts } from './bonds';
 import { ZONES } from '../world/zones';
 
 /** 도감에만 쓰는 소개 (PRD §3) */
@@ -10,7 +11,6 @@ const INFO: Record<DinoId, { trait: string; skill: string }> = {
   stegosaurus: { trait: '수줍음', skill: '낯가림이 제일 심해요 — 천천히 다가가요' },
 };
 
-const STAGE = (a: number) => (a >= BOND.bestie ? '단짝' : a >= BOND.friend ? '친구' : a >= 1 ? '호기심' : '낯가림');
 
 /** 도감(Tab / 📖): 친구가 된 공룡의 소개·좋아하는 먹이·등록 시각 */
 export class Dex {
@@ -41,8 +41,8 @@ export class Dex {
       <div class="dex-grid">${this.dinos.map((d) => {
         const sp = d.species, known = d.isFriend, info = INFO[sp.id], reg = this.registeredAt.get(sp.id);
         return `<div class="dex-card ${known ? 'known' : ''}">
-          <div class="dex-name">${known ? sp.name : '???'}</div>
-          <div class="dex-stage">${STAGE(d.affection)} · ♡${d.affection}</div>
+          <div class="dex-name">${sp.name}</div>
+          <div class="dex-stage">${stageName(d.affection)} ${hearts(d.affection)}</div>
           <div>📍 ${ZONES[sp.zone].name}</div>
           <div>${d.affection >= 1 ? `${FOODS[sp.favorite].emoji} ${FOODS[sp.favorite].name}을(를) 좋아해요` : '❔ 좋아하는 먹이: 아직 몰라요'}</div>
           ${known ? `<div>성격: ${info.trait}</div><div>${info.skill}</div><div class="dex-date">등록 ${reg ? reg.toLocaleString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '방금'}</div>`

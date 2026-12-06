@@ -49,3 +49,6 @@ export const BOND = {
   favoriteFood: 2,
   otherFood: 0.5,
 } as const;
+
+/** 친밀도 단계 이름 (PRD §2) */
+export const stageName = (a: number) => (a >= BOND.bestie ? '단짝' : a >= BOND.friend ? '친구' : a >= 1 ? '호기심' : '낯가림');
