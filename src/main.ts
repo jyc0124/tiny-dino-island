@@ -2,6 +2,7 @@ import './style.css';
 import * as THREE from 'three/webgpu';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createRenderer } from './render/renderer';
+import { SkyEnvironment } from './render/sky';
 import { QUALITY, TARGET_FPS, defaultQuality, type QualityLevel } from './lib/quality';
 import { Terrain } from './world/terrain';
 import { createEnvironment } from './world/environment';
@@ -37,6 +38,10 @@ const terrain = new Terrain();
 scene.add(terrain.mesh);
 terrain.createCollider(world);
 const env = createEnvironment(scene, world, terrain);
+renderer.toneMapping = THREE.NeutralToneMapping; // AgX 보다 색을 덜 빼서 자연색이 살아남
+renderer.toneMappingExposure = 0.6;
+scene.environmentIntensity = 0.5;
+const skyEnv = new SkyEnvironment(renderer, scene, { elevation: 38, azimuth: 225 });
 let quality: QualityLevel = defaultQuality();
 const props = createProps(scene, world, terrain, QUALITY[quality].propDensity);
 
@@ -188,8 +193,12 @@ renderer.setAnimationLoop((now: number) => {
   if (entered) hud.toast(`📍 ${ZONES[entered].name}`);
   bondUi.update(camera, p.x, p.z);
   if (picked) { heldFood = picked.food; hud.setHeld(heldFood); hud.toast(`${FOODS[heldFood].emoji} ${FOODS[heldFood].name}을(를) 주웠어요`); }
-  env.sun.position.set(p.x + 30, p.y + 60, p.z + 20);
-  env.sun.target.position.set(p.x, p.y, p.z);
+  // 그림자 카메라가 주인공을 따라가되, 그림자 텍셀 단위로 맞춰 걸을 때 그림자가 떨리지 않게
+  const texel = 64 / env.sun.shadow.mapSize.x;
+  const sx = Math.round(p.x / texel) * texel, sz = Math.round(p.z / texel) * texel;
+  env.sun.target.position.set(sx, p.y, sz);
+  env.sun.position.set(sx + skyEnv.sunDir.x * 100, p.y + skyEnv.sunDir.y * 100, sz + skyEnv.sunDir.z * 100);
+  skyEnv.follow(camera);
   env.flame.scale.y = 1 + Math.sin(now * 0.012) * 0.15;
 
   renderer.render(scene, camera);
@@ -206,6 +215,11 @@ if (DEBUG) {
     get player() { const p = player.position; return { ...p, grounded: player.grounded, anim: hero.role, yaw: heroYaw }; },
     get camera() { return { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: orbit.yaw }; },
     setCameraYaw: (y: number) => { orbit.yaw = y; },
+    view: (x: number, z: number, yaw: number, pitch = 0.35, dist = 7.5) => { player.teleport(x, terrain.heightAt(x, z) + 1, z); orbit.yaw = yaw; orbit.pitch = pitch; orbit.distance = dist; },
+    setSun: (elevation: number, azimuth: number) => skyEnv.setSun({ elevation, azimuth }),
+    setExposure: (e: number) => { renderer.toneMappingExposure = e; },
+    setEnvIntensity: (e: number) => { scene.environmentIntensity = e; },
+    setToneMapping: (t: 'agx' | 'aces' | 'neutral') => { renderer.toneMapping = { agx: THREE.AgXToneMapping, aces: THREE.ACESFilmicToneMapping, neutral: THREE.NeutralToneMapping }[t]; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; }); },
     get held() { return heldFood; },
     get zone() { return zoneSensors.current; },
     get dinos() { return dinos.map((d) => ({ id: d.species.id, ...d.position, state: d.state, affection: d.affection, anim: d.anim.role })); },

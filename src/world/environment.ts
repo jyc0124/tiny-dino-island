@@ -3,26 +3,28 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { WORLD, type Terrain } from './terrain';
 import { ZONES } from './zones';
 
-export const SKY = new THREE.Color('#aedcf7');
+/** 수평선 근처 하늘색 — 안개 색을 여기에 맞춰 먼 땅이 하늘로 자연스럽게 녹아들게 */
+export const HORIZON = new THREE.Color('#c4d8e6');
 
 /** 하늘·조명·바다·섬 경계·캠프·폭포 */
 export function createEnvironment(scene: THREE.Scene, world: RAPIER.World, terrain: Terrain) {
-  scene.background = SKY;
-  scene.fog = new THREE.Fog(SKY, 80, 220);
+  scene.fog = new THREE.Fog(HORIZON, 80, 220);
 
-  scene.add(new THREE.HemisphereLight('#d6efff', '#b9d99c', 1.6));
-  const sun = new THREE.DirectionalLight('#fff0d6', 2.4);
-  sun.position.set(30, 60, 20);
+  // 하늘 환경광(scene.environment)이 주변광을 맡고, 반구광은 땅에서 튀는 초록빛만 약하게
+  scene.add(new THREE.HemisphereLight('#cfe3f5', '#8fae6e', 0.35));
+  const sun = new THREE.DirectionalLight('#ffeacc', 4.5);
   sun.castShadow = true;
   const sc = sun.shadow.camera;
-  sc.left = sc.bottom = -40; sc.right = sc.top = 40; sc.near = 1; sc.far = 160;
-  sun.shadow.bias = -0.0005;
+  sc.left = sc.bottom = -32; sc.right = sc.top = 32; sc.near = 1; sc.far = 200;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.03;
+  sun.shadow.radius = 3;
   scene.add(sun, sun.target);
 
   // 바다
   const sea = new THREE.Mesh(
     new THREE.CircleGeometry(400, 48).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: '#7fd0e6', transparent: true, opacity: 0.85, roughness: 0.25 }),
+    new THREE.MeshStandardMaterial({ color: '#4fa9c4', transparent: true, opacity: 0.88, roughness: 0.08, metalness: 0.1 }),
   );
   sea.position.y = 0.05;
   scene.add(sea);
@@ -40,7 +42,7 @@ export function createEnvironment(scene: THREE.Scene, world: RAPIER.World, terra
 
   // 캠프: 텐트 · 모닥불 · 게시판
   const campY = terrain.heightAt(0, 0);
-  const tent = new THREE.Mesh(new THREE.ConeGeometry(2.4, 2.8, 4), new THREE.MeshStandardMaterial({ color: '#ffb48a', flatShading: true }));
+  const tent = new THREE.Mesh(new THREE.ConeGeometry(2.4, 2.8, 4), new THREE.MeshStandardMaterial({ color: '#c8794f', flatShading: true, roughness: 0.9 }));
   tent.position.set(-4, campY + 1.4, -3); tent.rotation.y = Math.PI / 4; tent.castShadow = true;
   world.createCollider(RAPIER.ColliderDesc.cuboid(1.6, 1.4, 1.6).setTranslation(-4, campY + 1.4, -3));
   const fire = new THREE.Group();
@@ -49,7 +51,7 @@ export function createEnvironment(scene: THREE.Scene, world: RAPIER.World, terra
     log.rotation.set(Math.PI / 2.6, (i / 6) * Math.PI * 2, 0);
     fire.add(log);
   }
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.9, 6), new THREE.MeshBasicMaterial({ color: '#ffb347' }));
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.9, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb347').multiplyScalar(4) })); // HDR: 빛 번짐 대상
   flame.position.y = 0.4; fire.add(flame);
   fire.position.set(3, campY + 0.2, 2);
   world.createCollider(RAPIER.ColliderDesc.cylinder(0.3, 0.7).setTranslation(3, campY + 0.3, 2));

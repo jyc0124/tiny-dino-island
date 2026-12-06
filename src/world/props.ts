@@ -41,9 +41,9 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, terrain: Te
   }
 
   // 나무: 줄기 + 둥근 잎
-  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.32, 2, 6), new THREE.MeshStandardMaterial({ color: '#a77b5a', flatShading: true }), trees.length);
+  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.32, 2, 6), new THREE.MeshStandardMaterial({ color: '#6b4e3a', flatShading: true, roughness: 0.95 }), trees.length);
   const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.5, 0), new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9 }), trees.length);
-  const leaf = [new THREE.Color('#8fd18b'), new THREE.Color('#7cc48f'), new THREE.Color('#a6d97e'), new THREE.Color('#f2b6c8')];
+  const leaf = [new THREE.Color('#4f7f34'), new THREE.Color('#5d8c3a'), new THREE.Color('#6f9a3f'), new THREE.Color('#c48a9b')];
   trees.forEach((t, i) => {
     const y = terrain.heightAt(t.x, t.z);
     tmp.position.set(t.x, y + t.s, t.z); tmp.scale.setScalar(t.s); tmp.rotation.set(0, 0, 0); tmp.updateMatrix();
@@ -54,7 +54,7 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, terrain: Te
     world.createCollider(RAPIER.ColliderDesc.cylinder(1.2 * t.s, 0.35 * t.s).setTranslation(t.x, y + 1.2 * t.s, t.z));
   });
   // 바위
-  const rock = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: '#c9c1b6', flatShading: true }), rocks.length);
+  const rock = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: '#9b958b', flatShading: true, roughness: 0.9 }), rocks.length);
   rocks.forEach((r, i) => {
     const y = terrain.heightAt(r.x, r.z);
     tmp.position.set(r.x, y + r.s * 0.35, r.z); tmp.scale.set(r.s, r.s * 0.75, r.s); tmp.rotation.set(0, r.ry, 0); tmp.updateMatrix();

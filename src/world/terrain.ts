@@ -21,12 +21,12 @@ function islandHeight(x: number, z: number): number {
 }
 
 const COLORS = {
-  sand: new THREE.Color('#f3e2b3'),
-  grass: new THREE.Color('#a8d68f'),
-  meadow: new THREE.Color('#c3e59a'),
-  forest: new THREE.Color('#86c27f'),
-  rock: new THREE.Color('#bdb5aa'),
-  seabed: new THREE.Color('#d9cfa4'),
+  sand: new THREE.Color('#d9c497'),
+  grass: new THREE.Color('#6e9a48'),
+  meadow: new THREE.Color('#8aa94e'),
+  forest: new THREE.Color('#4e7a36'),
+  rock: new THREE.Color('#8f8a80'),
+  seabed: new THREE.Color('#b9a57a'),
 };
 
 export class Terrain {
@@ -78,7 +78,7 @@ export class Terrain {
     if (this.slopeAt(x, z) > 0.75 || y > 7) return COLORS.rock;
     const m = gauss(x, z, ZONES.meadow), f = gauss(x, z, ZONES.forest);
     const col = COLORS.grass.clone().lerp(COLORS.meadow, m).lerp(COLORS.forest, f);
-    const tint = (fbm(x * 0.2, z * 0.2, 2) - 0.5) * 0.08;
+    const tint = (fbm(x * 0.2, z * 0.2, 2) - 0.5) * 0.1;
     return col.offsetHSL(0, 0, tint);
   }
 
