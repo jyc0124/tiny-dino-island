@@ -11,6 +11,7 @@ export type PostLevel = 'off' | 'medium' | 'high';
  * - Bloom: 모닥불·하늘처럼 아주 밝은 곳만 은은하게 번짐
  * - 색보정: 채도 낮은 색만 살짝 살림(vibrance)
  * 'off' 면 후처리 없이 바로 그린다(낮음 품질·저사양).
+ * AO 사전 패스는 풀(레이어 1)을 빼고 그린다: 풀잎 수만 개를 두 번 그리는 비용이 가장 컸다.
  */
 export class PostFX {
   private pipeline: THREE.RenderPipeline | null = null;
@@ -18,6 +19,8 @@ export class PostFX {
   private renderer: THREE.WebGPURenderer;
   private scene: THREE.Scene;
   private camera: THREE.Camera;
+  /** AO 사전 패스용 카메라: 주 카메라를 매 프레임 복사하되 레이어 0(풀 제외)만 본다 */
+  private aoCamera = new THREE.PerspectiveCamera();
 
   constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera) {
     this.renderer = renderer;
@@ -34,7 +37,7 @@ export class PostFX {
     const high = level === 'high';
 
     // 1) 법선·깊이만 그리는 사전 패스 → AO 계산
-    const prePass = pass(this.scene, this.camera);
+    const prePass = pass(this.scene, this.aoCamera);
     prePass.setMRT(mrt({ output: normalView }));
     const aoPass = ao(prePass.getTextureNode('depth'), prePass.getTextureNode(), this.camera);
     aoPass.resolutionScale = high ? 1 : 0.5;
@@ -59,7 +62,11 @@ export class PostFX {
   }
 
   render() {
-    if (this.pipeline) this.pipeline.render();
+    if (this.pipeline) {
+      this.aoCamera.copy(this.camera as THREE.PerspectiveCamera);
+      this.aoCamera.layers.set(0);
+      this.pipeline.render();
+    }
     else this.renderer.render(this.scene, this.camera);
   }
 }

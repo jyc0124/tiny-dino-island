@@ -87,5 +87,7 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, terrain: Te
   });
   heads.receiveShadow = stalks.receiveShadow = true;
   scene.add(heads, stalks);
-  return { trees: trees.length, rocks: rocks.length, flowers: flowers.length, rockMeshes };
+    // 풀이 바위를 뚫고 나오지 않게 지울 자리
+  const grassHoles = rockSpots.map((r) => ({ x: r.x, z: r.z, r: r.s * 0.85 }));
+  return { trees: trees.length, rocks: rocks.length, flowers: flowers.length, rockMeshes, grassHoles };
 }

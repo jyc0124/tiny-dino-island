@@ -8,7 +8,7 @@ import { QUALITY, TARGET_FPS, defaultQuality, type QualityLevel } from './lib/qu
 import { Terrain } from './world/terrain';
 import { createEnvironment } from './world/environment';
 import { createWater } from './world/water';
-import { Grass } from './world/grass';
+import { Grass, GRASS_LAYER } from './world/grass';
 import { setSurfaceDetail } from './lib/surfaces';
 import { createProps } from './world/props';
 import { PlayerController } from './player/controller';
@@ -35,6 +35,7 @@ const { renderer, backend } = await createRenderer(app);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 400);
+camera.layers.enable(GRASS_LAYER);
 const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 world.timestep = 1 / 60;
 
@@ -53,6 +54,7 @@ const post = new PostFX(renderer, scene, camera);
 let quality: QualityLevel = defaultQuality();
 const terrainLook = new TerrainMaterials(terrain.mesh, terrain.vertexMaterial);
 const props = createProps(scene, world, terrain, QUALITY[quality].propDensity, terrainLook.rockPlain);
+grass.addHoles([...props.grassHoles, ...env.grassHoles]);
 terrainLook.addRocks(props.rockMeshes);
 
 // 주인공: 캐릭터 컨트롤러 + 탐험가 모델
@@ -136,8 +138,8 @@ function applyQuality(level: QualityLevel) {
   localStorage.setItem('quality', level);
 }
 applyQuality(quality);
-// 지형 텍스처(약 2.3MB)는 첫 화면이 뜬 뒤 지연 로드
-terrainLook.load(ktx2).catch((e) => console.warn('지형 텍스처 로드 실패, 정점 색 유지', e));
+// 지형 텍스처는 첫 화면이 뜬 뒤, 품질 단계가 쓰는 것만 지연 로드(낮음 0 · 보통 약 1MB · 높음 약 2.3MB)
+terrainLook.load(ktx2);
 
 // HUD
 const panel = document.createElement('div');
@@ -163,7 +165,9 @@ let lastFrame = 0, lastTime = 0, acc = 0;
 let jumpQueued = false; // 물리 스텝이 돌 때까지 점프 입력 보관
 let fpsCount = 0, fpsTime = 0, fps = 0;
 
+let benchPaused = false; // 디버그 벤치마크 중에는 루프를 멈춘다
 renderer.setAnimationLoop((now: number) => {
+  if (benchPaused) return;
   if (now - lastFrame < frameInterval - 1) return;
   const dt = Math.min(0.1, (now - (lastTime || now)) / 1000);
   lastFrame = lastTime = now;
@@ -257,6 +261,15 @@ if (DEBUG) {
     get dinos() { return dinos.map((d) => ({ id: d.species.id, ...d.position, state: d.state, affection: d.affection, anim: d.anim.role })); },
     get foods() { return foods.items.map((f) => ({ food: f.food, x: f.x, z: f.z, active: !f.respawnAt })); },
     groundAt: (x: number, z: number) => terrain.heightAt(x, z),
+    /** GPU 부하 측정(?gpu 필요): 프레임 제한 없이 n 장을 그려 장당 GPU 시간(ms) 평균 */
+    bench: async (n = 40) => {
+      benchPaused = true;
+      await renderer.resolveTimestampsAsync('render');
+      let total = 0;
+      for (let i = 0; i < n; i++) { post.render(); total += (await renderer.resolveTimestampsAsync('render')) ?? 0; }
+      benchPaused = false;
+      return +(total / n).toFixed(2);
+    },
     teleport: (x: number, z: number) => player.teleport(x, terrain.heightAt(x, z) + 1, z),
   };
 }

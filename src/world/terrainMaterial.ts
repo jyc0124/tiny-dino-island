@@ -25,16 +25,27 @@ const LAYERS = [
   { color: rockColor, normal: rockNormal, tile: 7 },
 ] as const;
 
-interface LayerTex { color: THREE.Texture; normal: THREE.Texture; tile: number; recolor?: readonly [string, number] }
+interface LayerTex { color: THREE.Texture; normal?: THREE.Texture; tile: number; recolor?: readonly [string, number] }
 
-async function loadLayers(ktx2: KTX2Loader): Promise<LayerTex[]> {
-  const load = async (url: string) => {
+function loader(ktx2: KTX2Loader) {
+  return async (url: string) => {
     const t = await ktx2.loadAsync(mediaUrl(url));
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 4;
     return t;
   };
-  return Promise.all(LAYERS.map(async (l) => ({ color: await load(l.color), normal: await load(l.normal), tile: l.tile, recolor: 'recolor' in l ? l.recolor : undefined })));
+}
+
+/** 색 텍스처 4장(약 1MB) — 보통 품질부터 */
+async function loadColors(ktx2: KTX2Loader): Promise<LayerTex[]> {
+  const load = loader(ktx2);
+  return Promise.all(LAYERS.map(async (l) => ({ color: await load(l.color), tile: l.tile, recolor: 'recolor' in l ? l.recolor : undefined })));
+}
+
+/** 노멀 텍스처 4장(약 1.3MB) — 높음 품질에서만 */
+async function loadNormals(ktx2: KTX2Loader, layers: LayerTex[]) {
+  const load = loader(ktx2);
+  await Promise.all(LAYERS.map(async (l, i) => { layers[i].normal = await load(l.normal); }));
 }
 
 function buildMaterial(layers: LayerTex[], withNormal: boolean) {
@@ -68,7 +79,7 @@ function buildMaterial(layers: LayerTex[], withNormal: boolean) {
   if (withNormal) {
     // 평면 투영(x,z)이라 접선은 월드 x, 종접선은 월드 z 기준으로 직접 만든다
     let n: THREE.Node<'vec3'> = vec3(0);
-    layers.forEach((l, i) => { n = n.add(texture(l.normal, xz.div(l.tile)).rgb.mul(weights[i])); });
+    layers.forEach((l, i) => { n = n.add(texture(l.normal!, xz.div(l.tile)).rgb.mul(weights[i])); });
     const tn = n.mul(2).sub(1).normalize();
     const N = normalize(normalLocal);
     const T = normalize(vec3(1, 0, 0).sub(N.mul(N.x)));
@@ -113,15 +124,38 @@ export class TerrainMaterials {
     this.vertex = vertex;
   }
 
-  async load(ktx2: KTX2Loader) {
-    const layers = await loadLayers(ktx2);
-    this.color = buildMaterial(layers, false);
-    this.pbr = buildMaterial(layers, true);
-    this.rock = buildRockMaterial(layers[3]);
-    this.apply();
-  }
+  private ktx2?: KTX2Loader;
+  private layers?: Promise<LayerTex[]>;
+  private normals?: Promise<void>;
 
-  set(look: TerrainLook) { this.look = look; this.apply(); }
+  /**
+   * 텍스처는 필요한 품질이 처음 쓰일 때만 받는다(지연 로드).
+   * 낮음(모바일 기본)은 0, 보통은 색 4장, 높음은 노멀 4장을 더 받는다.
+   */
+  load(ktx2: KTX2Loader) { this.ktx2 = ktx2; this.ensure(); }
+
+  set(look: TerrainLook) { this.look = look; this.apply(); this.ensure(); }
+
+  private ensure() {
+    const ktx2 = this.ktx2;
+    if (!ktx2 || this.look === 'vertex') return;
+    const fail = (e: unknown) => console.warn('지형 텍스처 로드 실패, 이전 재질 유지', e);
+    if (!this.layers) {
+      this.layers = loadColors(ktx2);
+      this.layers.then((layers) => {
+        this.color = buildMaterial(layers, false);
+        this.rock = buildRockMaterial(layers[3]);
+        this.apply();
+      }, fail);
+    }
+    if (this.look === 'pbr' && !this.normals) {
+      const layers = this.layers;
+      this.normals = layers.then((l) => loadNormals(ktx2, l).then(() => l)).then((l) => {
+        this.pbr = buildMaterial(l, true);
+        this.apply();
+      }, fail);
+    }
+  }
 
   addRocks(meshes: THREE.Mesh[]) { this.rockMeshes.push(...meshes); this.apply(); }
 
