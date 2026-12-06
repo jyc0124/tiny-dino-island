@@ -35,8 +35,26 @@
 - 목표 프레임: **모바일 30fps · 데스크톱 60fps.**
 - 글자는 **Pretendard**.
 
+## 화면
+- 렌더러는 `three/webgpu` 의 **WebGPURenderer**. WebGPU가 없으면 WebGL2 백엔드로 자동 전환, `?renderer=webgl` 이면 WebGL2 강제 (`src/render/renderer.ts`).
+- 셰이더를 직접 쓸 때는 GLSL 대신 TSL(노드)로 써서 두 백엔드에서 모두 동작하게 한다.
+
+## 물리 (Rapier)
+- 대상별 방식은 PRD.md §6 표를 따른다: 지형=높이맵, 주인공=캐릭터 컨트롤러, 던지는 물체=강체+CCD, 문=관절, 감지 구역=센서.
+- 물리는 고정 간격(1/60초)으로 돌리고, 화면 프레임 제한(30/60fps)과 분리한다.
+
+## API
+- 모든 `/api` 입력은 서버에서 검사한다(형식·길이·범위). 실패는 400과 이유.
+- 랭킹·방명록은 한 사람(익명 ID + IP 해시)당 횟수를 제한한다. 제한은 DB로 센다.
+- DB 표는 `migrations/NNNN_이름.sql` 로만 바꾼다.
+
 ## 데이터
 - 위치·속도·입력·애니메이션 같은 **순간 상태는 DB에 쓰지 않는다.** DB에는 계정·진행도·설정처럼 오래 남는 상태만 저장한다.
+
+## 작업 방식
+- 기획: PRD.md. 기능 하나마다 빌드 → `npm run preview`(wrangler dev)에서 조작·충돌·저장 확인 → 커밋.
+- 비밀번호·연결 문자열은 파일과 커밋에 넣지 않는다.
+- 원본 에셋은 `assets-src/`(출처는 CREDITS.md), 게임용은 Meshopt 압축본을 `src/assets/` 에 두고 import 해서 해시 이름으로 빌드한다.
 
 ## 명령
 - `npm run dev` — Vite 개발 서버(화면만)
