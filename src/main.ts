@@ -7,6 +7,7 @@ import { PostFX } from './render/post';
 import { QUALITY, TARGET_FPS, defaultQuality, type QualityLevel } from './lib/quality';
 import { Terrain } from './world/terrain';
 import { createEnvironment } from './world/environment';
+import { createWater } from './world/water';
 import { createProps } from './world/props';
 import { PlayerController } from './player/controller';
 import { Input } from './player/input';
@@ -40,6 +41,7 @@ const terrain = new Terrain();
 scene.add(terrain.mesh);
 terrain.createCollider(world);
 const env = createEnvironment(scene, world, terrain);
+const water = createWater(scene, terrain);
 renderer.toneMapping = THREE.NeutralToneMapping; // AgX 보다 색을 덜 빼서 자연색이 살아남
 renderer.toneMappingExposure = 0.6;
 scene.environmentIntensity = 0.5;
@@ -124,6 +126,7 @@ function applyQuality(level: QualityLevel) {
   camera.updateProjectionMatrix();
   post.setLevel(q.post);
   terrainLook.set(q.terrain);
+  water.setQuality(level);
   localStorage.setItem('quality', level);
 }
 applyQuality(quality);

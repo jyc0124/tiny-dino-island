@@ -54,7 +54,7 @@ export class FoodField {
         const a = rand() * Math.PI * 2, r = 3 + rand() * zone.radius * 0.8;
         const x = zone.x + Math.cos(a) * r, z = zone.z + Math.sin(a) * r;
         const y = terrain.heightAt(x, z);
-        if (y < 0.4 || terrain.slopeAt(x, z) > 0.5) continue;
+        if (y < 0.4 || terrain.slopeAt(x, z) > 0.5 || terrain.inPond(x, z, 0.8)) continue;
         if (this.items.some((it) => Math.hypot(it.x - x, it.z - z) < 3)) continue;
         const mesh = foodMesh(id);
         mesh.position.set(x, y + 0.4, z);

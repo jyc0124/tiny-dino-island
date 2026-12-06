@@ -1,12 +1,11 @@
 import * as THREE from 'three/webgpu';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { WORLD, type Terrain } from './terrain';
-import { ZONES } from './zones';
 
 /** 수평선 근처 하늘색 — 안개 색을 여기에 맞춰 먼 땅이 하늘로 자연스럽게 녹아들게 */
 export const HORIZON = new THREE.Color('#c4d8e6');
 
-/** 하늘·조명·바다·섬 경계·캠프·폭포 */
+/** 조명·안개·섬 경계·캠프 */
 export function createEnvironment(scene: THREE.Scene, world: RAPIER.World, terrain: Terrain) {
   scene.fog = new THREE.Fog(HORIZON, 80, 220);
 
@@ -21,13 +20,7 @@ export function createEnvironment(scene: THREE.Scene, world: RAPIER.World, terra
   sun.shadow.radius = 3;
   scene.add(sun, sun.target);
 
-  // 바다
-  const sea = new THREE.Mesh(
-    new THREE.CircleGeometry(400, 48).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: '#4fa9c4', transparent: true, opacity: 0.88, roughness: 0.08, metalness: 0.1 }),
-  );
-  sea.position.y = 0.05;
-  scene.add(sea);
+  // 바다·연못·폭포는 water.ts
 
   // 섬 경계: 보이지 않는 상자 링
   const R = WORLD.radius + 2, N = 48;
@@ -63,14 +56,6 @@ export function createEnvironment(scene: THREE.Scene, world: RAPIER.World, terra
   sign.add(post, board); sign.position.set(4, campY, -4); sign.rotation.y = -0.6; sign.castShadow = true;
   world.createCollider(RAPIER.ColliderDesc.cuboid(0.8, 1, 0.15).setTranslation(4, campY + 1, -4).setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.6, 0))));
   scene.add(tent, fire, sign);
-
-  // 폭포(장식): 언덕 북쪽 면을 따라 흐르는 물 + 연못
-  const hillTop = terrain.heightAt(6, 38);
-  const fall = new THREE.Mesh(new THREE.PlaneGeometry(2.2, hillTop), new THREE.MeshStandardMaterial({ color: '#bfeaff', transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
-  fall.position.set(6, hillTop / 2 + 0.6, ZONES.rocks.z - 2.5); fall.rotation.x = -0.35;
-  const pond = new THREE.Mesh(new THREE.CircleGeometry(3.2, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#8fd8ee', roughness: 0.2 }));
-  pond.position.set(6, terrain.heightAt(6, ZONES.rocks.z - 6) + 0.08, ZONES.rocks.z - 6);
-  scene.add(fall, pond);
 
   return { sun, flame };
 }

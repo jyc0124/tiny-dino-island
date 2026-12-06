@@ -6,18 +6,43 @@ import { ZONES, gauss } from './zones';
 /** 섬 크기: 한 변 160m 정사각형, 96x96 칸. 땅은 반지름 약 56m */
 export const WORLD = { size: 160, cells: 96, radius: 56 } as const;
 
-/** 위치 → 지형 높이(원래 함수). 화면·물리 모두 이 값을 격자에서 샘플링해 쓴다. */
-function islandHeight(x: number, z: number): number {
+/** 폭포 언덕 */
+export const HILL = { x: 6, z: 38, radius: 9 } as const;
+/** 폭포 아래 연못: 언덕 북쪽 기슭. 땅을 오목하게 파고 물을 채운다 */
+export const POND = { x: 6, z: 27.5, radius: 3.6, depth: 0.7 } as const;
+
+/** 연못을 파기 전 높이 */
+function baseHeight(x: number, z: number): number {
   const r = Math.hypot(x, z) / WORLD.radius;
   const land = 1 - smoothstep(0.6, 1.0, r); // 1=땅, 0=바다
   let h = 3.0 * land + (fbm(x * 0.035 + 10, z * 0.035 + 10) - 0.5) * 3.2 * land;
   h -= smoothstep(0.95, 1.25, r) * 3.5; // 바다 밑
-  h += gauss(x, z, { x: 6, z: 38, radius: 9 }) * 6.5; // 폭포 언덕(남)
+  h += gauss(x, z, HILL) * 6.5; // 폭포 언덕(남)
   h += gauss(x, z, ZONES.forest) * 1.2; // 숲은 살짝 높게
   h -= gauss(x, z, ZONES.beach) * 1.8 * land; // 해변은 낮게
   const camp = gauss(x, z, { x: 0, z: 0, radius: 10 });
   h = h * (1 - camp) + 3.0 * camp; // 캠프는 평평하게
   return h;
+}
+
+/** 연못 수면 높이: 둘레에서 가장 낮은 땅보다 조금 아래 → 물이 넘치지 않는다 */
+export const POND_LEVEL = Math.min(
+  ...Array.from({ length: 24 }, (_, i) => {
+    const a = (i / 24) * Math.PI * 2;
+    return baseHeight(POND.x + Math.cos(a) * POND.radius * 1.15, POND.z + Math.sin(a) * POND.radius * 1.15);
+  }),
+) - 0.12;
+
+/** 위치 → 지형 높이. 화면·물리 모두 이 값을 격자에서 샘플링해 쓴다. */
+function islandHeight(x: number, z: number): number {
+  const h = baseHeight(x, z);
+  const d = Math.hypot(x - POND.x, z - POND.z) / POND.radius;
+  if (d >= 2) return h;
+  // 안쪽은 그릇 모양(가운데가 depth 만큼 깊음) → 둘레는 수면보다 높은 둑 → 바깥에서 원래 땅으로
+  const bowl = POND_LEVEL - 0.1 - POND.depth * Math.max(0, 1 - d * d);
+  const bank = Math.max(h, POND_LEVEL + 0.18);
+  const g = bowl + (bank - bowl) * smoothstep(0.85, 1.1, d);
+  return g + (h - g) * smoothstep(1.3, 2, d);
 }
 
 const COLORS = {
@@ -62,6 +87,11 @@ export class Terrain {
     const c = Math.floor(fc), r = Math.floor(fr), tx = fc - c, tz = fr - r;
     const a = this.h(r, c), b = this.h(r, c + 1), d = this.h(r + 1, c), e = this.h(r + 1, c + 1);
     return (a * (1 - tx) + b * tx) * (1 - tz) + (d * (1 - tx) + e * tx) * tz;
+  }
+
+  /** 연못 물 안인가 (먹이·소품 배치 제외용) */
+  inPond(x: number, z: number, margin = 0) {
+    return Math.hypot(x - POND.x, z - POND.z) < POND.radius + margin;
   }
 
   slopeAt(x: number, z: number) {

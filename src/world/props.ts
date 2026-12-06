@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { rng } from './noise';
-import { WORLD, type Terrain } from './terrain';
+import { HILL, POND, WORLD, type Terrain } from './terrain';
 import { ZONES, gauss } from './zones';
 
 const tmp = new THREE.Object3D();
@@ -13,7 +13,10 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, terrain: Te
   const rocks: { x: number; z: number; s: number; ry: number }[] = [];
   const flowers: { x: number; z: number; c: number }[] = [];
 
+  // 연못과 폭포 물줄기 자리는 비워 둔다
+  const wet = (x: number, z: number) => terrain.inPond(x, z, 1.5) || (Math.abs(x - HILL.x) < 2.2 && z > POND.z && z < HILL.z);
   const free = (x: number, z: number, r: number) =>
+    !wet(x, z) &&
     Math.hypot(x, z) > ZONES.camp.radius + 2 &&
     [...trees, ...rocks].every((o) => Math.hypot(o.x - x, o.z - z) > r + o.s * 1.2) &&
     Object.values(ZONES).every((zn) => zn.id === 'camp' || Math.hypot(zn.x - x, zn.z - z) > 6); // 지역 중심은 비워 둠
@@ -36,7 +39,7 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, terrain: Te
   }
   for (let i = 0; i < 2000 && flowers.length < 260 * density; i++) {
     const x = ZONES.meadow.x + (rand() - 0.5) * 34, z = ZONES.meadow.z + (rand() - 0.5) * 34;
-    if (terrain.heightAt(x, z) < 1 || rand() > gauss(x, z, ZONES.meadow) * 1.4) continue;
+    if (terrain.heightAt(x, z) < 1 || terrain.inPond(x, z, 0.5) || rand() > gauss(x, z, ZONES.meadow) * 1.4) continue;
     flowers.push({ x, z, c: Math.floor(rand() * 4) });
   }
 
