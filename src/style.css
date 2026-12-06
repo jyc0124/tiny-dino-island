@@ -44,3 +44,20 @@ canvas { display: block; touch-action: none; }
   box-shadow: 0 6px 20px rgb(60 40 90 / 0.18);
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+.bonds {
+  position: fixed; top: 54px; right: 12px; padding: 8px 12px; border-radius: 14px; min-width: 190px;
+  background: rgb(255 255 255 / 0.78); font-size: 13px; box-shadow: 0 4px 16px rgb(60 40 90 / 0.15);
+}
+.bonds .title { font-weight: 700; margin-bottom: 4px; }
+.bonds .row { display: flex; gap: 8px; justify-content: space-between; opacity: 0.75; }
+.bonds .row.friend { opacity: 1; font-weight: 600; }
+.bonds .hearts { color: #ff7a9a; letter-spacing: 1px; }
+.dino-label {
+  position: fixed; left: 0; top: 0; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+  background: rgb(255 255 255 / 0.85); font-size: 12px; pointer-events: none;
+}
+.dino-label b { color: #ff7a9a; font-weight: 400; }
+@media (max-width: 600px) {
+  .bonds { top: auto; bottom: 170px; right: 8px; font-size: 12px; min-width: 160px; }
+}

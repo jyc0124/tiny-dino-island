@@ -17,6 +17,8 @@ import { FoodField } from './dinos/food';
 import { BOND, FOODS, SPECIES, type DinoId, type FoodId } from './dinos/species';
 import { ZONES } from './world/zones';
 import { Hud } from './ui/hud';
+import { BondUi } from './ui/bonds';
+import { ZoneSensors } from './world/zoneSensors';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -60,6 +62,9 @@ const dinos: Dino[] = await Promise.all(
 const foods = new FoodField(scene, world, terrain, Object.keys(FOODS) as FoodId[]);
 let heldFood: FoodId | null = null;
 const hud = new Hud();
+const bondUi = new BondUi(dinos);
+bondUi.refresh();
+const zoneSensors = new ZoneSensors(world, terrain);
 
 /** 가장 가까운(상호작용 가능한) 공룡 */
 function nearestDino() {
@@ -91,6 +96,7 @@ function interact(d: Dino) {
     hud.toast(`${sp.name}: 오늘은 쓰다듬기 충분해요. 좋아하는 먹이를 찾아보세요!`);
     return;
   }
+  bondUi.refresh();
   const friendNow = before < BOND.friend && d.affection >= BOND.friend;
   d.cheer(friendNow);
   if (friendNow) setTimeout(() => hud.toast(`🎉 ${sp.name}와(과) 친구가 됐어요! 도감에 등록`), 1200);
@@ -178,6 +184,9 @@ renderer.setAnimationLoop((now: number) => {
   const running = speed > 5;
   for (const d of dinos) d.update(dt, { x: p.x, z: p.z, running });
   const picked = foods.update(dt, player.collider, heldFood === null);
+  const entered = zoneSensors.update(player.collider);
+  if (entered) hud.toast(`📍 ${ZONES[entered].name}`);
+  bondUi.update(camera, p.x, p.z);
   if (picked) { heldFood = picked.food; hud.setHeld(heldFood); hud.toast(`${FOODS[heldFood].emoji} ${FOODS[heldFood].name}을(를) 주웠어요`); }
   env.sun.position.set(p.x + 30, p.y + 60, p.z + 20);
   env.sun.target.position.set(p.x, p.y, p.z);
@@ -198,6 +207,7 @@ if (DEBUG) {
     get camera() { return { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: orbit.yaw }; },
     setCameraYaw: (y: number) => { orbit.yaw = y; },
     get held() { return heldFood; },
+    get zone() { return zoneSensors.current; },
     get dinos() { return dinos.map((d) => ({ id: d.species.id, ...d.position, state: d.state, affection: d.affection, anim: d.anim.role })); },
     get foods() { return foods.items.map((f) => ({ food: f.food, x: f.x, z: f.z, active: !f.respawnAt })); },
     groundAt: (x: number, z: number) => terrain.heightAt(x, z),
