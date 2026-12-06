@@ -63,6 +63,9 @@ export class Terrain {
   /** heights[r*(n+1)+c] — r: z 방향, c: x 방향 */
   readonly heights = new Float32Array((WORLD.cells + 1) ** 2);
   readonly mesh: THREE.Mesh;
+  /** 정점별 섞기 비율 [모래, 풀, 숲바닥, 바위] × (n+1)² */
+  splat!: Float32Array;
+  private data?: THREE.DataTexture;
   /** 텍스처 없는 기본 재질(낮음 품질·텍스처 로딩 전) */
   vertexMaterial!: THREE.MeshStandardMaterial;
 
@@ -87,6 +90,23 @@ export class Terrain {
     const c = Math.floor(fc), r = Math.floor(fr), tx = fc - c, tz = fr - r;
     const a = this.h(r, c), b = this.h(r, c + 1), d = this.h(r + 1, c), e = this.h(r + 1, c + 1);
     return (a * (1 - tx) + b * tx) * (1 - tz) + (d * (1 - tx) + e * tx) * tz;
+  }
+
+  /**
+   * GPU용 지형 데이터 텍스처 (반정밀도 RG, (n+1)²): r = 높이, g = 풀 비율.
+   * 물 깊이·풀밭 배치를 셰이더가 직접 읽는다. 좌표 변환은 terrainNodes.ts 의 terrainUV().
+   */
+  get dataTexture() {
+    if (this.data) return this.data;
+    const n = this.n + 1, d = new Uint16Array(n * n * 2);
+    for (let i = 0; i < n * n; i++) {
+      d[i * 2] = THREE.DataUtils.toHalfFloat(this.heights[i]);
+      d[i * 2 + 1] = THREE.DataUtils.toHalfFloat(this.splat[i * 4 + 1]);
+    }
+    const tex = new THREE.DataTexture(d, n, n, THREE.RGFormat, THREE.HalfFloatType);
+    tex.magFilter = tex.minFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    return (this.data = tex);
   }
 
   /** 연못 물 안인가 (먹이·소품 배치 제외용) */
@@ -155,6 +175,7 @@ export class Terrain {
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.setAttribute('splat', new THREE.BufferAttribute(splat, 4));
+    this.splat = splat;
     geo.computeVertexNormals();
     this.vertexMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
     const mesh = new THREE.Mesh(geo, this.vertexMaterial);

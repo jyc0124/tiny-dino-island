@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
 import {
-  Fn, clamp, cos, float, length, mix, mx_noise_float, normalize, positionWorld, sin, smoothstep, texture, time,
+  clamp, cos, float, length, mix, mx_noise_float, normalize, positionWorld, sin, smoothstep, time,
   transformNormalToView, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import { HILL, POND, POND_LEVEL, WORLD, type Terrain } from './terrain';
+import { sampleTerrain } from './terrainNodes';
 
 type FloatNode = THREE.Node<'float'>;
 type Vec2Node = THREE.Node<'vec2'>;
@@ -78,18 +79,6 @@ function waterMaterial({ depth, waves = 1, extraFoam, shoreFoam = 1 }: WaterOpti
   return mat;
 }
 
-/** 지형 높이를 텍스처로 구워 바다 셰이더가 물 깊이를 안다(반정밀도, 97×97) */
-function heightTexture(terrain: Terrain) {
-  const n = terrain.n + 1;
-  const data = new Uint16Array(n * n);
-  for (let i = 0; i < n * n; i++) data[i] = THREE.DataUtils.toHalfFloat(terrain.heights[i]);
-  const tex = new THREE.DataTexture(data, n, n, THREE.RedFormat, THREE.HalfFloatType);
-  tex.magFilter = tex.minFilter = THREE.LinearFilter;
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 /** 폭포 물줄기: 언덕 북쪽 면을 따라 땅 위 0.15m 에 깔리는 띠 */
 function waterfallGeometry(terrain: Terrain) {
   const from = HILL.z - 2.2, to = POND.z + POND.radius * 0.55, steps = 28, width = 1.7;
@@ -136,12 +125,7 @@ function waterfallMaterial(length: number) {
 /** 바다 · 폭포 · 연못. setQuality 로 잔물결 세기를 바꾼다 */
 export function createWater(scene: THREE.Scene, terrain: Terrain) {
   // 지형 높이 텍스처로 그 자리 물 깊이(수면 - 땅)를 구한다
-  const hTex = heightTexture(terrain);
-  const cells = terrain.n;
-  const ground = Fn(() => {
-    const p = positionWorld.xz.add(WORLD.size / 2).div(WORLD.size); // 0~1
-    return texture(hTex, p.mul(cells).add(0.5).div(cells + 1)).r; // 텍셀 중심 맞추기
-  });
+  const ground = () => sampleTerrain(terrain.dataTexture, positionWorld.xz).r;
   // 섬 바깥(텍스처 밖)은 깊은 바다
   const outside = smoothstep(0.98, 1.1, length(positionWorld.xz).div(WORLD.size / 2));
   const seaDepth = mix(float(SEA_LEVEL).sub(ground()), float(6), outside);

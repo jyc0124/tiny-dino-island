@@ -8,6 +8,7 @@ import { QUALITY, TARGET_FPS, defaultQuality, type QualityLevel } from './lib/qu
 import { Terrain } from './world/terrain';
 import { createEnvironment } from './world/environment';
 import { createWater } from './world/water';
+import { Grass } from './world/grass';
 import { createProps } from './world/props';
 import { PlayerController } from './player/controller';
 import { Input } from './player/input';
@@ -42,6 +43,7 @@ scene.add(terrain.mesh);
 terrain.createCollider(world);
 const env = createEnvironment(scene, world, terrain);
 const water = createWater(scene, terrain);
+const grass = new Grass(scene, terrain);
 renderer.toneMapping = THREE.NeutralToneMapping; // AgX 보다 색을 덜 빼서 자연색이 살아남
 renderer.toneMappingExposure = 0.6;
 scene.environmentIntensity = 0.5;
@@ -49,7 +51,8 @@ const skyEnv = new SkyEnvironment(renderer, scene, { elevation: 38, azimuth: 225
 const post = new PostFX(renderer, scene, camera);
 let quality: QualityLevel = defaultQuality();
 const terrainLook = new TerrainMaterials(terrain.mesh, terrain.vertexMaterial);
-const props = createProps(scene, world, terrain, QUALITY[quality].propDensity);
+const props = createProps(scene, world, terrain, QUALITY[quality].propDensity, terrainLook.rockPlain);
+terrainLook.addRocks(props.rockMeshes);
 
 // 주인공: 캐릭터 컨트롤러 + 탐험가 모델
 const ktx2 = createKtx2Loader(renderer);
@@ -127,6 +130,7 @@ function applyQuality(level: QualityLevel) {
   post.setLevel(q.post);
   terrainLook.set(q.terrain);
   water.setQuality(level);
+  grass.setLevel(level);
   localStorage.setItem('quality', level);
 }
 applyQuality(quality);
@@ -211,6 +215,7 @@ renderer.setAnimationLoop((now: number) => {
   env.sun.target.position.set(sx, p.y, sz);
   env.sun.position.set(sx + skyEnv.sunDir.x * 100, p.y + skyEnv.sunDir.y * 100, sz + skyEnv.sunDir.z * 100);
   skyEnv.follow(camera);
+  grass.update(p.x, p.z);
   env.flame.scale.y = 1 + Math.sin(now * 0.012) * 0.15;
 
   post.render();

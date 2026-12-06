@@ -3,11 +3,13 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { rng } from './noise';
 import { HILL, POND, WORLD, type Terrain } from './terrain';
 import { ZONES, gauss } from './zones';
+import { createRocks, type RockSpot } from './rocks';
+import { createTrees, type TreeKind, type TreeSpot } from './trees';
 
 const tmp = new THREE.Object3D();
 
 /** 나무·바위·꽃(인스턴싱) + 충돌체. density 0~1 은 품질 설정 */
-export function createProps(scene: THREE.Scene, world: RAPIER.World, terrain: Terrain, density: number) {
+export function createProps(scene: THREE.Scene, world: RAPIER.World, terrain: Terrain, density: number, rockMaterial: THREE.Material) {
   const rand = rng(7);
   const trees: { x: number; z: number; s: number }[] = [];
   const rocks: { x: number; z: number; s: number; ry: number }[] = [];
@@ -43,27 +45,18 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, terrain: Te
     flowers.push({ x, z, c: Math.floor(rand() * 4) });
   }
 
-  // 나무: 줄기 + 둥근 잎
-  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.32, 2, 6), new THREE.MeshStandardMaterial({ color: '#6b4e3a', flatShading: true, roughness: 0.95 }), trees.length);
-  const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.5, 0), new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9 }), trees.length);
-  const leaf = [new THREE.Color('#4f7f34'), new THREE.Color('#5d8c3a'), new THREE.Color('#6f9a3f'), new THREE.Color('#c48a9b')];
-  trees.forEach((t, i) => {
-    const y = terrain.heightAt(t.x, t.z);
-    tmp.position.set(t.x, y + t.s, t.z); tmp.scale.setScalar(t.s); tmp.rotation.set(0, 0, 0); tmp.updateMatrix();
-    trunk.setMatrixAt(i, tmp.matrix);
-    tmp.position.set(t.x, y + 2.6 * t.s, t.z); tmp.rotation.set(0, i, 0); tmp.updateMatrix();
-    crown.setMatrixAt(i, tmp.matrix);
-    crown.setColorAt(i, leaf[i % 7 === 0 ? 3 : i % 3]);
-    world.createCollider(RAPIER.ColliderDesc.cylinder(1.2 * t.s, 0.35 * t.s).setTranslation(t.x, y + 1.2 * t.s, t.z));
+  // 나무: 코드로 만든 줄기·가지·잎 다발(trees.ts). 숲은 키 큰 나무, 가끔 꽃나무
+  const spots: TreeSpot[] = trees.map((t, i) => {
+    const forest = gauss(t.x, t.z, ZONES.forest);
+    const kind: TreeKind = i % 7 === 0 ? 'blossom' : forest > 0.35 || i % 3 === 0 ? 'tall' : 'broad';
+    return { x: t.x, y: terrain.heightAt(t.x, t.z), z: t.z, s: t.s * 0.95, kind, ry: rand() * Math.PI * 2 };
   });
-  // 바위
-  const rock = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: '#9b958b', flatShading: true, roughness: 0.9 }), rocks.length);
-  rocks.forEach((r, i) => {
-    const y = terrain.heightAt(r.x, r.z);
-    tmp.position.set(r.x, y + r.s * 0.35, r.z); tmp.scale.set(r.s, r.s * 0.75, r.s); tmp.rotation.set(0, r.ry, 0); tmp.updateMatrix();
-    rock.setMatrixAt(i, tmp.matrix);
-    world.createCollider(RAPIER.ColliderDesc.ball(r.s * 0.85).setTranslation(r.x, y + r.s * 0.35, r.z));
-  });
+  createTrees(scene, spots);
+  for (const t of spots) world.createCollider(RAPIER.ColliderDesc.cylinder(1.2 * t.s, 0.3 * t.s).setTranslation(t.x, t.y + 1.2 * t.s, t.z));
+  // 바위: 깎인 면 + 울퉁불퉁한 형상(rocks.ts). 재질은 지형 텍스처가 오면 바뀐다
+  const rockSpots: RockSpot[] = rocks.map((r) => ({ x: r.x, y: terrain.heightAt(r.x, r.z), z: r.z, s: r.s, ry: r.ry }));
+  const rockMeshes = createRocks(scene, rockSpots, rockMaterial);
+  for (const r of rockSpots) world.createCollider(RAPIER.ColliderDesc.ball(r.s * 0.8).setTranslation(r.x, r.y + r.s * 0.15, r.z));
   // 꽃 (충돌 없음)
   const petal = [new THREE.Color('#ffb3c7'), new THREE.Color('#fff1a8'), new THREE.Color('#c9b6ff'), new THREE.Color('#ffffff')];
   const flower = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.16, 0), new THREE.MeshStandardMaterial({ flatShading: true }), flowers.length);
@@ -72,7 +65,6 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, terrain: Te
     flower.setMatrixAt(i, tmp.matrix); flower.setColorAt(i, petal[f.c]);
   });
 
-  for (const m of [trunk, crown, rock]) { m.castShadow = true; m.receiveShadow = true; }
-  scene.add(trunk, crown, rock, flower);
-  return { trees: trees.length, rocks: rocks.length, flowers: flowers.length };
+  scene.add(flower);
+  return { trees: trees.length, rocks: rocks.length, flowers: flowers.length, rockMeshes };
 }

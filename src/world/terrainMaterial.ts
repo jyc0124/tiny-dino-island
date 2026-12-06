@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, luminance, cross, float, mix, normalLocal, normalize, positionWorld, texture, transformNormalToView, vec2, vec3, vertexColor } from 'three/tsl';
+import { attribute, luminance, normalWorld, cross, float, mix, normalLocal, normalize, positionWorld, texture, transformNormalToView, vec2, vec3, vertexColor } from 'three/tsl';
 import type { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { mediaUrl } from '../lib/media';
 import { TERRAIN_BASE } from './terrain';
@@ -84,7 +84,24 @@ function buildMaterial(layers: LayerTex[], withNormal: boolean) {
  * 지형 재질 묶음. 텍스처(약 2.3MB)는 첫 화면 뒤에 지연 로드하고,
  * 그때까지(또는 낮음 품질에서)는 정점 색 재질을 쓴다.
  */
+/** 바위 소품: 바위 텍스처를 3면(x·y·z) 투영해 UV 없이 입힌다 */
+function buildRockMaterial(rock: LayerTex) {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0 });
+  const w0 = normalWorld.abs().pow(vec3(4));
+  const w = w0.div(w0.x.add(w0.y).add(w0.z));
+  const p = positionWorld.div(2.6);
+  const c = texture(rock.color, p.zy).rgb.mul(w.x)
+    .add(texture(rock.color, p.xz).rgb.mul(w.y))
+    .add(texture(rock.color, p.xy).rgb.mul(w.z));
+  mat.colorNode = c.mul(vec3(1.08, 1.05, 1.0));
+  return mat;
+}
+
 export class TerrainMaterials {
+  /** 바위 소품 재질: 텍스처 전에는 단색, 로드 후 3면 투영 */
+  readonly rockPlain = new THREE.MeshStandardNodeMaterial({ color: '#8e8a82', roughness: 0.9 });
+  private rockMeshes: THREE.Mesh[] = [];
+  private rock?: THREE.Material;
   private color?: THREE.Material;
   private pbr?: THREE.Material;
   private look: TerrainLook = 'vertex';
@@ -100,13 +117,18 @@ export class TerrainMaterials {
     const layers = await loadLayers(ktx2);
     this.color = buildMaterial(layers, false);
     this.pbr = buildMaterial(layers, true);
+    this.rock = buildRockMaterial(layers[3]);
     this.apply();
   }
 
   set(look: TerrainLook) { this.look = look; this.apply(); }
 
+  addRocks(meshes: THREE.Mesh[]) { this.rockMeshes.push(...meshes); this.apply(); }
+
   private apply() {
     const m = this.look === 'pbr' ? this.pbr ?? this.color : this.look === 'color' ? this.color : undefined;
     this.mesh.material = m ?? this.vertex;
+    const rock = this.look !== 'vertex' && this.rock ? this.rock : this.rockPlain;
+    for (const r of this.rockMeshes) r.material = rock;
   }
 }
