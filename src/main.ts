@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createRenderer } from './render/renderer';
 import { SkyEnvironment } from './render/sky';
+import { PostFX } from './render/post';
 import { QUALITY, TARGET_FPS, defaultQuality, type QualityLevel } from './lib/quality';
 import { Terrain } from './world/terrain';
 import { createEnvironment } from './world/environment';
@@ -42,6 +43,7 @@ renderer.toneMapping = THREE.NeutralToneMapping; // AgX 보다 색을 덜 빼서
 renderer.toneMappingExposure = 0.6;
 scene.environmentIntensity = 0.5;
 const skyEnv = new SkyEnvironment(renderer, scene, { elevation: 38, azimuth: 225 });
+const post = new PostFX(renderer, scene, camera);
 let quality: QualityLevel = defaultQuality();
 const props = createProps(scene, world, terrain, QUALITY[quality].propDensity);
 
@@ -117,6 +119,7 @@ function applyQuality(level: QualityLevel) {
   (scene.fog as THREE.Fog).far = q.drawDistance;
   (scene.fog as THREE.Fog).near = q.drawDistance * 0.4;
   camera.updateProjectionMatrix();
+  post.setLevel(q.post);
   localStorage.setItem('quality', level);
 }
 applyQuality(quality);
@@ -201,7 +204,7 @@ renderer.setAnimationLoop((now: number) => {
   skyEnv.follow(camera);
   env.flame.scale.y = 1 + Math.sin(now * 0.012) * 0.15;
 
-  renderer.render(scene, camera);
+  post.render();
 
   fpsCount++;
   if (now - fpsTime > 1000) { fps = Math.round((fpsCount * 1000) / (now - fpsTime)); fpsCount = 0; fpsTime = now; if (DEBUG) fpsEl.textContent = ` · ${fps}fps`; }
@@ -218,6 +221,8 @@ if (DEBUG) {
     view: (x: number, z: number, yaw: number, pitch = 0.35, dist = 7.5) => { player.teleport(x, terrain.heightAt(x, z) + 1, z); orbit.yaw = yaw; orbit.pitch = pitch; orbit.distance = dist; },
     setSun: (elevation: number, azimuth: number) => skyEnv.setSun({ elevation, azimuth }),
     setExposure: (e: number) => { renderer.toneMappingExposure = e; },
+    get post() { return post.level; },
+    setPost: (l: 'off' | 'medium' | 'high') => post.setLevel(l),
     setEnvIntensity: (e: number) => { scene.environmentIntensity = e; },
     setToneMapping: (t: 'agx' | 'aces' | 'neutral') => { renderer.toneMapping = { agx: THREE.AgXToneMapping, aces: THREE.ACESFilmicToneMapping, neutral: THREE.NeutralToneMapping }[t]; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; }); },
     get held() { return heldFood; },

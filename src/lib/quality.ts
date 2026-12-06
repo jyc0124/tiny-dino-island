@@ -7,12 +7,14 @@ export interface QualityPreset {
   shadowMapSize: number;
   drawDistance: number;
   propDensity: number;
+  /** 후처리: 끔 / AO 절반 해상도 / AO 전체 해상도 */
+  post: 'off' | 'medium' | 'high';
 }
 
 export const QUALITY: Record<QualityLevel, QualityPreset> = {
-  low: { label: '낮음', pixelRatio: 1, shadows: false, shadowMapSize: 512, drawDistance: 140, propDensity: 0.55 },
-  medium: { label: '보통', pixelRatio: 1.5, shadows: true, shadowMapSize: 1024, drawDistance: 220, propDensity: 0.8 },
-  high: { label: '높음', pixelRatio: 2, shadows: true, shadowMapSize: 2048, drawDistance: 320, propDensity: 1 },
+  low: { label: '낮음', pixelRatio: 1, shadows: false, shadowMapSize: 512, drawDistance: 140, propDensity: 0.55, post: 'off' },
+  medium: { label: '보통', pixelRatio: 1.5, shadows: true, shadowMapSize: 1024, drawDistance: 220, propDensity: 0.8, post: 'medium' },
+  high: { label: '높음', pixelRatio: 2, shadows: true, shadowMapSize: 2048, drawDistance: 320, propDensity: 1, post: 'high' },
 };
 
 export const isMobile = matchMedia('(pointer: coarse)').matches;
