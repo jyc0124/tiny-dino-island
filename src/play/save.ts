@@ -12,7 +12,7 @@ export class SaveSync {
   readonly registeredAt = new Map<DinoId, Date>();
   private dirty = new Set<Dino>();
   private timer = 0;
-  private flushing = false;
+  private flushing: Promise<void> | null = null;
   /** 서버에 쌓인 플레이 시간 + 아직 안 보낸 시간 */
   private baseSeconds = 0;
   private pendingMs = 0;
@@ -70,10 +70,15 @@ export class SaveSync {
     this.timer = window.setTimeout(() => this.flush(), 800);
   }
 
-  /** 지금 바로 저장(축제 직전 등) */
-  async flush() {
-    if (this.flushing) { this.timer = window.setTimeout(() => this.flush(), 300); return; }
-    this.flushing = true;
+  /** 지금 바로 저장(축제 직전 등). 이미 저장 중이면 그 저장이 끝난 뒤 남은 것까지 보낸다 */
+  async flush(): Promise<void> {
+    clearTimeout(this.timer);
+    if (this.flushing) { await this.flushing; if (this.dirty.size) return this.flush(); return; }
+    this.flushing = this.send();
+    try { await this.flushing; } finally { this.flushing = null; }
+  }
+
+  private async send() {
     try {
       for (const d of [...this.dirty]) {
         this.dirty.delete(d);
@@ -90,8 +95,6 @@ export class SaveSync {
       this.online = true;
     } catch (e) {
       this.fail(e);
-    } finally {
-      this.flushing = false;
     }
   }
 

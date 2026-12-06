@@ -27,6 +27,7 @@ import { BondUi } from './ui/bonds';
 import { ZoneSensors } from './world/zoneSensors';
 import { createHut } from './world/hut';
 import { HeartBurst } from './play/hearts';
+import { MissionCard } from './ui/mission';
 import { Ball } from './world/ball';
 import { SEA_LEVEL } from './world/water';
 import { Companions } from './play/companions';
@@ -119,6 +120,7 @@ let heldFood: FoodId | null = null;
 const hud = new Hud();
 const bondUi = new BondUi(dinos);
 bondUi.refresh();
+const mission = new MissionCard(dinos);
 const zoneSensors = new ZoneSensors(world, terrain);
 /** 이번 접속에서 축제를 열 수 있는가: 네 마리 모두 친구가 된 순간 또는 처음 불러왔을 때(축제 기록 없음) */
 let festivalReady = false;
@@ -130,6 +132,9 @@ save.load().then(() => {
   if (dex.open) dex.render();
   // 모두 친구인데 아직 축제를 연 적이 없으면, 캠프에 오면 열린다(이미 본 사람은 다시 열리지 않음)
   if (allFriends() && !save.festivalAt) festivalReady = true;
+  updateMission();
+  // 처음 들어왔을 때 목표를 한 번 알려 준다(축제를 이미 본 사람은 생략)
+  if (!save.festivalAt && !allFriends()) setTimeout(() => hud.toast('🎯 공룡 4마리와 친구(♥3)가 되면 섬 축제가 열려요!'), 2500);
 });
 // 축제(모두 ♡3 → 캠프 광장 센서에 들어가면) · 캠프 게시판(방명록·랭킹)
 const campfire = new THREE.Vector3(env.fire.x, terrain.heightAt(env.fire.x, env.fire.z), env.fire.z);
@@ -137,11 +142,14 @@ const festival = new Festival({ scene, renderer, sky: skyEnv, sun: env.sun, hemi
 const board = new Board();
 board.onClose = () => { if (festival.running) { festival.end(); hud.toast('☀️ 아침이 밝았어요. 공룡들과 계속 놀아요!'); } };
 const allFriends = () => dinos.every((d) => d.isFriend);
+/** 미션 카드: 축제를 이번에 열었거나 예전에 연 적이 있으면 다음 단계(단짝) */
+function updateMission() { mission.refresh(festival.done || !!save.festivalAt); }
 let festivalHinted = false;
 
 async function startFestival() {
   hud.toast('🎆 섬 축제가 시작됐어요! 해가 집니다…');
   festival.start();
+  updateMission();
   let seconds = save.playSeconds;
   try { seconds = await save.festival(); } catch (e) { console.warn('축제 기록 실패', e); }
   setTimeout(() => board.showFestival(seconds), 7000);
@@ -150,6 +158,7 @@ async function startFestival() {
 /** 친밀도가 바뀐 뒤: 화면 갱신 + 저장 */
 function affectionChanged(d: Dino) {
   bondUi.refresh();
+  updateMission();
   save.changed(d);
   if (dex.open) dex.render();
   if (allFriends() && !festival.done && !festivalHinted) {
@@ -271,8 +280,11 @@ const select = panel.querySelector<HTMLSelectElement>('#q')!;
 select.value = quality;
 select.onchange = () => { quality = select.value as QualityLevel; applyQuality(quality); }; // 소품 밀도는 새로고침 때 반영
 const fpsEl = panel.querySelector<HTMLSpanElement>('#fps')!;
+mission.placeBelow(panel);
+updateMission();
 
 addEventListener('resize', () => {
+  mission.placeBelow(panel);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);

@@ -38,6 +38,22 @@ canvas { display: block; touch-action: none; }
   position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px;
   background: rgb(59 51 70 / 0.85); color: #fff; font-size: 15px; pointer-events: none;
 }
+.mission {
+  position: fixed; top: 96px; left: 12px; max-width: 300px; padding: 9px 13px; border-radius: 14px;
+  background: rgb(255 255 255 / 0.82); font-size: 13px; line-height: 1.45; pointer-events: none;
+  box-shadow: 0 4px 16px rgb(60 40 90 / 0.15);
+}
+.mission .m-title { font-weight: 700; font-size: 14px; }
+.mission .m-title b { color: #e25d82; margin-left: 4px; }
+.mission .m-bar { display: flex; gap: 4px; margin: 6px 0 5px; }
+.mission .m-bar i { flex: 1; height: 6px; border-radius: 3px; background: #f1dde3; }
+.mission .m-bar i.on { background: #ff6f92; }
+.mission .m-tip { font-size: 12px; }
+.mission .m-now { color: #e25d82; font-weight: 600; }
+.mission .m-goal { font-size: 11px; opacity: 0.6; }
+.mission.pop { animation: mission-pop 0.6s ease; }
+@keyframes mission-pop { 0% { transform: scale(1); } 35% { transform: scale(1.06); box-shadow: 0 4px 22px rgb(255 111 146 / 0.45); } 100% { transform: scale(1); } }
+
 .toast {
   position: fixed; left: 50%; top: 70px; transform: translate(-50%, -10px); padding: 10px 18px; border-radius: 14px;
   background: #fff7e6; font-size: 16px; font-weight: 600; opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none;
@@ -69,6 +85,7 @@ canvas { display: block; touch-action: none; }
 /* 아직 친구가 아닌 공룡: 이름표를 흐리게 */
 .dino-label.stranger { background: rgb(255 255 255 / 0.6); color: #6f6878; }
 @media (max-width: 600px) {
+  .mission { max-width: calc(100vw - 24px); font-size: 12px; }
   .bonds { top: auto; bottom: 170px; right: 8px; font-size: 12px; min-width: 160px; }
 }
 
