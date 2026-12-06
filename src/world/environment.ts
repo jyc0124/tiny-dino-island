@@ -91,11 +91,11 @@ export function createEnvironment(scene: THREE.Scene, world: RAPIER.World, terra
   world.createCollider(RAPIER.ColliderDesc.cylinder(0.3, 0.7).setTranslation(3, campY + 0.3, 2));
   const sign = new THREE.Group();
   const post = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.6, 0.15), new THREE.MeshStandardMaterial({ color: '#a77b5a' }));
-  post.position.y = 0.8;
+  post.position.set(0, 0.8, -0.13); // 판 뒤에 붙여 글자를 가리지 않게
   const plain = new THREE.MeshStandardMaterial({ color: '#f6e7c8' });
   const face = new THREE.MeshStandardMaterial({ map: signTexture(), roughness: 0.9 });
-  // 상자 면 순서: +x, -x, +y, -y, +z, -z → 앞뒤 두 면에 글자
-  const board = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.1), [plain, plain, plain, plain, face, face]);
+  // 상자 면 순서: +x, -x, +y, -y, +z, -z → 캠프 가운데를 보는 앞면에만 글자(뒷면은 기둥이 붙는 쪽)
+  const board = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.1), [plain, plain, plain, plain, face, plain]);
   board.position.y = 1.5;
   sign.add(post, board); sign.position.set(4, campY, -4); sign.rotation.y = -0.6; sign.castShadow = true;
   world.createCollider(RAPIER.ColliderDesc.cuboid(0.8, 1, 0.15).setTranslation(4, campY + 1, -4).setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.6, 0))));
@@ -134,17 +134,16 @@ function signTexture() {
     g.fillStyle = '#f6e7c8'; g.fillRect(0, 0, cv.width, cv.height);
     g.strokeStyle = '#a77b5a'; g.lineWidth = 14; g.strokeRect(7, 7, cv.width - 14, cv.height - 14);
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = '#4a3627'; g.font = font(64); g.fillText('캠프 게시판', 256, 96);
-    g.font = font(40, 600); g.fillText('✍️ 방명록 · 🏆 랭킹', 256, 172);
-    g.fillStyle = '#7a5d45'; g.font = font(32, 500); g.fillText('가까이 와서 E', 256, 232);
+    g.fillStyle = '#4a3627'; g.font = font(86); g.fillText('아기공룡섬', 256, 112);
+    g.fillStyle = '#7a5d45'; g.font = font(58, 600); g.fillText('캠프', 256, 205);
   };
   draw();
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   // Pretendard 는 쓰는 글자 묶음만 받아 오므로, 이 글자들을 먼저 불러온 뒤 다시 그린다
-  const text = '캠프 게시판 방명록 랭킹 가까이 와서 E';
-  Promise.all([font(64), font(40, 600), font(32, 500)].map((f) => document.fonts.load(f, text)))
+  const text = '아기공룡섬 캠프';
+  Promise.all([font(86), font(58, 600)].map((f) => document.fonts.load(f, text)))
     .then(() => { draw(); tex.needsUpdate = true; }).catch(() => { /* 기본 글꼴로 둔다 */ });
   return tex;
 }

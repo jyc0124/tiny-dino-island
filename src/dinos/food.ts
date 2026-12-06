@@ -17,7 +17,32 @@ function foodMesh(id: FoodId) {
   } else if (id === 'berry') {
     for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 0), mat); b.position.set(Math.cos(i * 1.6) * 0.14, (i % 2) * 0.12, Math.sin(i * 1.6) * 0.14); g.add(b); }
   } else if (id === 'leaf') {
-    const l = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), mat); l.scale.set(1, 0.25, 0.6); g.add(l);
+    // 잎자루 하나에 잎 세 장(가운데 잎맥이 보이게 살짝 접힌 모양)
+    const leafMat = new THREE.MeshStandardMaterial({ color: FOODS[id].color, emissive: FOODS[id].color, emissiveIntensity: 0.12, roughness: 0.6, side: THREE.DoubleSide });
+    const veinMat = new THREE.MeshStandardMaterial({ color: '#3f7d34', roughness: 0.8 });
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0);
+    shape.bezierCurveTo(0.16, 0.08, 0.16, 0.3, 0, 0.42);
+    shape.bezierCurveTo(-0.16, 0.3, -0.16, 0.08, 0, 0);
+    const blade = new THREE.ShapeGeometry(shape, 8);
+    // 가운데를 따라 접기(잎맥 쪽이 낮게) → 납작한 판보다 잎처럼 보인다
+    const pos = blade.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.abs(pos.getX(i)) * 0.45);
+    blade.computeVertexNormals();
+    const vein = new THREE.CylinderGeometry(0.008, 0.012, 0.42, 4).translate(0, 0.21, 0.004);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.22, 5), veinMat);
+    stem.position.y = -0.11;
+    g.add(stem);
+    [[0, 0.15], [0.75, 0.0], [-0.75, 0.0]].forEach(([tilt, lift], i) => {
+      const leaf = new THREE.Group();
+      leaf.add(new THREE.Mesh(blade, leafMat), new THREE.Mesh(vein, veinMat));
+      const sc = i === 0 ? 1 : 0.8;
+      leaf.scale.setScalar(sc);
+      leaf.rotation.set(-0.35, 0, -tilt);
+      leaf.position.y = lift;
+      g.add(leaf);
+    });
+    g.scale.setScalar(1.4); // 멀리서도 잎으로 보이게
   } else {
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.22, 6), new THREE.MeshStandardMaterial({ color: '#f5ecd8' }));
     const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), mat); cap.position.y = 0.1;
