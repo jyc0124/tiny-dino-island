@@ -89,5 +89,10 @@ export function createProps(scene: THREE.Scene, world: RAPIER.World, terrain: Te
   scene.add(heads, stalks);
     // 풀이 바위를 뚫고 나오지 않게 지울 자리
   const grassHoles = rockSpots.map((r) => ({ x: r.x, z: r.z, r: r.s * 0.85 }));
-  return { trees: trees.length, rocks: rocks.length, flowers: flowers.length, rockMeshes, grassHoles };
+  // 카메라가 잎 속으로 들어가지 않게 쓰는 나무 윗부분(잎 덩어리) 근사 구. 물리 충돌체는 아님
+  const crowns = spots.map((t) => {
+    const tall = t.kind === 'tall';
+    return { x: t.x, y: t.y + (tall ? 3.4 : 2.6) * t.s, z: t.z, r: (tall ? 1.6 : 2.1) * t.s };
+  });
+  return { trees: trees.length, rocks: rocks.length, flowers: flowers.length, rockMeshes, grassHoles, crowns };
 }

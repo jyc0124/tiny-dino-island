@@ -78,6 +78,28 @@ let heroYaw = Math.PI;
 const input = new Input();
 const orbit = new OrbitFollowCamera(camera, renderer.domElement, (x, z) => terrain.heightAt(x, z));
 orbit.yaw = 0;
+// 카메라 가림: 고정 충돌체(지형·나무 줄기·바위·오두막·텐트) 광선 + 나무 잎 덩어리(구)
+{
+  const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+  const solidOnly = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS | RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC;
+  const crowns = props.crowns;
+  orbit.occlude = (o, d, max) => {
+    ray.origin = o; ray.dir = d;
+    const h = world.castRay(ray, max, true, solidOnly);
+    let best = h ? h.timeOfImpact : Infinity;
+    for (const c of crowns) {
+      // 광선-구 교차: 가까운 나무만(대략 거리로 먼저 거름)
+      const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z;
+      if (ox * ox + oz * oz > (max + c.r) * (max + c.r)) continue;
+      const b = ox * d.x + oy * d.y + oz * d.z, cc = ox * ox + oy * oy + oz * oz - c.r * c.r;
+      const disc = b * b - cc;
+      if (disc < 0) continue;
+      const t = -b - Math.sqrt(disc);
+      if (t > 0 && t < best) best = t; // 머리가 이미 잎 속이면(t<0) 무시: 나무 밑에서는 당기지 않음
+    }
+    return best;
+  };
+}
 
 // 공룡 4종 + 먹이
 const dinos: Dino[] = await Promise.all(

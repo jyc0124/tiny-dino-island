@@ -1,6 +1,12 @@
 import * as THREE from 'three/webgpu';
 
-/** 3인칭 궤도 카메라: 마우스 드래그(데스크톱)·오른쪽 화면 드래그(모바일)로 회전, 휠로 거리 */
+/** 주인공 머리에서 카메라 쪽으로 쏜 광선이 처음 막히는 거리(없으면 Infinity) */
+export type Occluder = (o: THREE.Vector3, dir: THREE.Vector3, max: number) => number;
+
+/**
+ * 3인칭 궤도 카메라: 마우스 드래그(데스크톱)·오른쪽 화면 드래그(모바일)로 회전, 휠로 거리.
+ * 나무·바위·벽이 사이에 있으면 막힌 곳 바로 앞까지 당겨 오고(즉시), 비켜나면 천천히 원래 거리로 돌아간다.
+ */
 export class OrbitFollowCamera {
   yaw = 0;
   pitch = 0.35;
@@ -12,6 +18,10 @@ export class OrbitFollowCamera {
 
   readonly camera: THREE.PerspectiveCamera;
   private groundAt: (x: number, z: number) => number;
+  /** 장애물 때문에 실제로 쓰는 거리 */
+  private shownDistance = 7.5;
+  private dir = new THREE.Vector3();
+  occlude?: Occluder;
 
   constructor(camera: THREE.PerspectiveCamera, el: HTMLElement, groundAt: (x: number, z: number) => number) {
     this.camera = camera;
@@ -42,9 +52,15 @@ export class OrbitFollowCamera {
     this.target.lerp(new THREE.Vector3(x, y + 1.4, z), 1 - Math.exp(-dt * 12));
     if (this.target.lengthSq() === 0) this.target.set(x, y + 1.4, z);
     const cp = Math.cos(this.pitch);
-    let cx = this.target.x + Math.sin(this.yaw) * cp * this.distance;
-    let cz = this.target.z + Math.cos(this.yaw) * cp * this.distance;
-    let cy = this.target.y + Math.sin(this.pitch) * this.distance;
+    this.dir.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
+    // 막힌 곳 0.35m 앞까지(가까워도 1.2m), 당길 때는 바로, 물러날 때는 부드럽게
+    const hit = this.occlude ? this.occlude(this.target, this.dir, this.distance + 0.35) : Infinity;
+    const want = Math.max(1.2, Math.min(this.distance, hit - 0.35));
+    this.shownDistance = want < this.shownDistance ? want : THREE.MathUtils.lerp(this.shownDistance, want, 1 - Math.exp(-dt * 4));
+    const d = this.shownDistance;
+    let cx = this.target.x + this.dir.x * d;
+    let cz = this.target.z + this.dir.z * d;
+    let cy = this.target.y + this.dir.y * d;
     cy = Math.max(cy, this.groundAt(cx, cz) + 0.6); // 땅 속으로 들어가지 않게
     this.camera.position.set(cx, cy, cz);
     this.camera.lookAt(this.target);
