@@ -33,7 +33,8 @@ export class PlayerController {
   step(dt: number, vx: number, vz: number, jump: boolean) {
     if (this.grounded && jump) this.vy = JUMP_SPEED;
     this.vy -= GRAVITY * dt;
-    this.kcc.computeColliderMovement(this.collider, { x: vx * dt, y: this.vy * dt, z: vz * dt });
+    // 감지 구역(먹이·지역·축제 광장)은 막지 않는다: 센서를 빼지 않으면 투명한 벽처럼 걸려 제자리 걸음·사선 미끄러짐이 생긴다
+    this.kcc.computeColliderMovement(this.collider, { x: vx * dt, y: this.vy * dt, z: vz * dt }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS);
     const m = this.kcc.computedMovement();
     this.grounded = this.kcc.computedGrounded();
     if (this.grounded && this.vy < 0) this.vy = 0;

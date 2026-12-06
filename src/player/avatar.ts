@@ -46,6 +46,9 @@ export class Animated {
 
   get busy() { return this.time < this.oneShotUntil; }
 
+  /** 한 번 동작을 중간에 끊기(이동을 시작하면) */
+  cancelOnce() { this.oneShotUntil = 0; }
+
   private fadeTo(role: string, timeScale: number, force = false) {
     const next = this.actions.get(role);
     if (!next) return;

@@ -1,5 +1,7 @@
 import { isMobile } from '../lib/quality';
 
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+
 /** 키보드 + 터치(가상 조이스틱·버튼) 입력 */
 export class Input {
   private keys = new Set<string>();
@@ -14,12 +16,22 @@ export class Input {
 
   constructor() {
     addEventListener('keydown', (e) => {
+      // 글자 입력 칸(방명록 등)이나 ⌘/Ctrl 단축키는 게임 조작으로 받지 않는다
+      if (typing(e.target) || e.metaKey || e.ctrlKey) return;
       if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
     });
-    addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => this.keys.clear());
+    addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+      // macOS: ⌘를 누른 동안 뗀 키는 keyup 이 오지 않아 '눌린 채'로 남는다 → ⌘를 떼면 모두 비움
+      if (e.key === 'Meta') this.clear();
+    });
+    // 창·탭을 벗어나거나, 오른쪽 클릭 메뉴, 글자 입력 칸으로 가면 눌린 키를 비운다(keyup 을 놓쳐도 계속 걷지 않게)
+    addEventListener('blur', () => this.clear());
+    addEventListener('contextmenu', () => this.clear());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.clear(); });
+    document.addEventListener('focusin', (e) => { if (typing(e.target)) this.clear(); });
     this.touch = isMobile || new URLSearchParams(location.search).has('touch');
     if (this.touch) this.buildTouchUi();
   }
@@ -64,6 +76,12 @@ export class Input {
       b.addEventListener('pointercancel', up);
     });
   }
+
+  /** 눌린 키 모두 비우기 */
+  clear() { this.keys.clear(); }
+
+  /** 지금 눌린 키(디버그 표시용) */
+  get held() { return [...this.keys].map((c) => c.replace(/^Key|^Arrow/, '')); }
 
   /** 터치 버튼 길게 누르기 연결 */
   onHold(name: string, down: () => void, up: () => void) { this.holds.set(name, [down, up]); }

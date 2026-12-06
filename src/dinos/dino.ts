@@ -160,7 +160,7 @@ export class Dino {
     const vx = speed ? Math.sin(this.yaw) * speed : 0;
     const vz = speed ? Math.cos(this.yaw) * speed : 0;
     this.vy = this.kcc.computedGrounded() ? 0 : this.vy - GRAVITY * dt;
-    this.kcc.computeColliderMovement(this.collider, { x: vx * dt, y: this.vy * dt - 0.01, z: vz * dt });
+    this.kcc.computeColliderMovement(this.collider, { x: vx * dt, y: this.vy * dt - 0.01, z: vz * dt }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS); // 감지 구역은 통과
     const m = this.kcc.computedMovement();
     const t = this.body.translation();
     this.body.setNextKinematicTranslation({ x: t.x + m.x, y: t.y + m.y, z: t.z + m.z });

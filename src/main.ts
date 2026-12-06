@@ -244,6 +244,8 @@ renderer.setAnimationLoop((now: number) => {
   const mag = Math.min(1, Math.hypot(mx, mz));
   const dirLen = Math.hypot(mx, mz);
   if (dirLen > 0) { mx /= dirLen; mz /= dirLen; }
+  // 쓰다듬기·손 흔들기 같은 한 번 동작 중이라도 이동키를 누르면 바로 끊고 걷는다(효과는 이미 적용됨)
+  if (mag > 0.05 && hero.busy) hero.cancelOnce();
   const speed = hero.busy ? 0 : (input.run ? 7 : 3.5) * (input.touch ? Math.max(mag, 0.4) : 1) * (mag > 0.05 ? 1 : 0);
   jumpQueued ||= input.consume('Space');
   if (input.consume('KeyF') && !hero.busy) companions.whistle();
@@ -305,13 +307,23 @@ renderer.setAnimationLoop((now: number) => {
   post.render();
 
   fpsCount++;
-  if (now - fpsTime > 1000) { fps = Math.round((fpsCount * 1000) / (now - fpsTime)); fpsCount = 0; fpsTime = now; if (DEBUG) fpsEl.textContent = ` · ${fps}fps`; }
+  if (now - fpsTime > 1000) { fps = Math.round((fpsCount * 1000) / (now - fpsTime)); fpsCount = 0; fpsTime = now; if (DEBUG) fpsEl.textContent = ` · ${fps}fps${input.held.length ? ` · 키 ${input.held.join(' ')}` : ''}`; }
 });
 
 if (DEBUG) {
   (window as unknown as { __game: unknown }).__game = {
     backend,
     props,
+    /** 물리 디버그: 한 점에 겹치는 충돌체 */
+    collidersAt: (x: number, y: number, z: number, r = 0.4) => {
+      const hits: { type: number; sensor: boolean; pos: { x: number; y: number; z: number }; body: string }[] = [];
+      world.intersectionsWithShape({ x, y, z }, { x: 0, y: 0, z: 0, w: 1 }, new RAPIER.Ball(r), (c) => {
+        const b = c.parent();
+        hits.push({ type: c.shapeType(), sensor: c.isSensor(), pos: c.translation(), body: b ? ['dynamic', 'fixed', 'kinematicPos', 'kinematicVel'][b.bodyType()] : 'none' });
+        return true;
+      });
+      return hits;
+    },
     get fps() { return fps; },
     get player() { const p = player.position; return { ...p, grounded: player.grounded, anim: hero.role, yaw: heroYaw }; },
     get camera() { return { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: orbit.yaw }; },
