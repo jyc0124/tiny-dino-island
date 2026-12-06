@@ -50,13 +50,17 @@ canvas { display: block; touch-action: none; }
   background: rgb(255 255 255 / 0.78); font-size: 13px; box-shadow: 0 4px 16px rgb(60 40 90 / 0.15);
 }
 .bonds .title { font-weight: 700; margin-bottom: 4px; }
-.bonds .row { display: flex; gap: 8px; justify-content: space-between; opacity: 0.75; }
-.bonds .row.friend { opacity: 1; font-weight: 600; }
-.hearts { color: #ff6f92; letter-spacing: 1px; white-space: nowrap; }
-.hearts i { font-style: normal; }
-.hearts i.empty { color: #e7a9b8; }
+.bonds .grid { display: grid; grid-template-columns: auto auto auto; column-gap: 10px; row-gap: 2px; align-items: center; }
+.bonds .head { font-size: 10px; opacity: 0.55; }
+.bonds .head:last-child, .bonds .fav { text-align: center; }
+.bonds .name { opacity: 0.75; }
+.bonds .name.friend { opacity: 1; font-weight: 600; }
+.bonds .fav { font-size: 15px; line-height: 1; }
+.hearts { color: #ff6f92; display: inline-flex; gap: 1px; line-height: 1; white-space: nowrap; vertical-align: middle; }
+.hearts i { font-style: normal; display: block; width: 1.05em; line-height: 1; text-align: center; font-family: 'Pretendard', sans-serif; font-variant-emoji: text; }
+.hearts i.h-empty { color: #f3c9d3; }
 /* 반 칸: 왼쪽 반만 칠한 하트 */
-.hearts i.half { background: linear-gradient(90deg, #ff6f92 50%, #f3c9d3 50%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hearts i.h-half { background: linear-gradient(90deg, #ff6f92 50%, #f3c9d3 50%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .dino-label {
   position: fixed; left: 0; top: 0; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
   background: rgb(255 255 255 / 0.85); font-size: 12px; pointer-events: none;

@@ -214,7 +214,7 @@ function nearSign() {
 
 /** E: 먹이가 있으면 먹이 주기, 없으면 쓰다듬기 (PRD §2) */
 function interact(d: Dino) {
-  const sp = d.species, before = d.affection;
+  const sp = d.species, before = d.affection, heldFoodWasFav = heldFood === sp.favorite;
   hero.once('Interact');
   if (heldFood) {
     const fav = heldFood === sp.favorite;
@@ -235,6 +235,8 @@ function interact(d: Dino) {
   const friendNow = before < BOND.friend && d.affection >= BOND.friend;
   d.cheer(friendNow);
   if (friendNow) setTimeout(() => hud.toast(`🎉 ${sp.name}와(과) 친구가 됐어요! 도감에 등록`), 1200);
+  // ♡1이 되면 좋아하는 먹이를 알게 된다(오른쪽 위 도감 칸에 그 먹이 그림이 뜬다)
+  else if (before < 1 && d.affection >= 1 && !(heldFoodWasFav)) setTimeout(() => hud.toast(`💡 ${sp.name}은(는) ${FOODS[sp.favorite].emoji} ${FOODS[sp.favorite].name}을(를) 좋아하는 것 같아요`), 1200);
 }
 
 function applyQuality(level: QualityLevel) {
