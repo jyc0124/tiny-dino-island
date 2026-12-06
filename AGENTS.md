@@ -41,5 +41,5 @@
 ## 명령
 - `npm run dev` — Vite 개발 서버(화면만)
 - `npm run build` — 타입 검사(화면·Worker) + 빌드
-- `npm run preview` — 빌드 후 `wrangler dev`(Worker + 정적 파일)
+- `npm run preview` — 빌드 후 `.dev.vars` 를 환경 변수로 읽어 `wrangler dev`(Worker + 정적 파일 + Neon 직접 연결)
 - `npm run deploy` — 빌드 후 배포

@@ -12,7 +12,7 @@
     "run_worker_first": ["/api/*"]
   },
   "placement": { "region": "aws:ap-southeast-1" },
-  "observability": { "enabled": true }
-  // DB: Neon(aws-ap-southeast-1) + Hyperdrive. `npx wrangler hyperdrive create` 후 아래 주석을 풀고 id를 넣으세요.
-  // ,"hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<hyperdrive-id>" }]
+  "observability": { "enabled": true },
+  // DB: Neon(aws-ap-southeast-1, project still-glade-00099595) + Hyperdrive(open-world-db)
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "e5b67a62e4664960a6a90207ba1393cc" }]
 }
