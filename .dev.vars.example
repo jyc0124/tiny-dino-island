@@ -2,3 +2,5 @@
 # 배포 환경 비밀값은 `npx wrangler secret put 이름` 으로만 넣습니다.
 # 로컬에서 Hyperdrive 대신 직접 연결할 Neon 주소:
 CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://USER:PASSWORD@HOST/DB?sslmode=require
+# IP 해시용 소금(아무 긴 난수). 배포: npx wrangler secret put IP_SALT
+IP_SALT=...

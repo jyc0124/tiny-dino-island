@@ -61,3 +61,29 @@ canvas { display: block; touch-action: none; }
 @media (max-width: 600px) {
   .bonds { top: auto; bottom: 170px; right: 8px; font-size: 12px; min-width: 160px; }
 }
+
+/* 버튼 5개: 3열 격자 */
+.touch .buttons { display: grid; grid-template-columns: repeat(3, 58px); gap: 10px; }
+.touch button { width: 58px; height: 58px; font-size: 24px; }
+
+/* 겹쳐 뜨는 창(도감·게시판·축제) */
+.overlay {
+  position: fixed; inset: 0; display: grid; place-items: center; z-index: 10;
+  background: rgb(30 24 40 / 0.35); backdrop-filter: blur(2px);
+}
+.overlay[hidden] { display: none; }
+.sheet {
+  width: min(680px, calc(100vw - 24px)); max-height: calc(100vh - 48px); overflow: auto; border-radius: 18px;
+  background: #fffaf2; box-shadow: 0 12px 40px rgb(40 20 60 / 0.3); padding: 16px 18px; font-size: 14px;
+}
+.sheet-head { display: flex; justify-content: space-between; align-items: center; font-size: 17px; margin-bottom: 12px; }
+.sheet-head button, .sheet .tabs button {
+  font: inherit; border: none; background: #efe6d8; border-radius: 10px; padding: 6px 10px; cursor: pointer;
+}
+.sheet-foot { margin-top: 10px; font-size: 12px; opacity: 0.6; text-align: center; }
+.dex-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.dex-card { border-radius: 14px; padding: 10px 12px; background: #f1ece4; line-height: 1.6; opacity: 0.75; }
+.dex-card.known { background: #fff; opacity: 1; box-shadow: 0 2px 10px rgb(60 40 90 / 0.1); }
+.dex-name { font-weight: 700; font-size: 16px; }
+.dex-stage { color: #e25d82; font-weight: 600; }
+.dex-hint, .dex-date { font-size: 12px; opacity: 0.65; }

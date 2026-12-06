@@ -29,6 +29,7 @@ export class Input {
     ui.className = 'touch';
     ui.innerHTML = `<div class="stick"><div class="knob"></div></div>
       <div class="buttons">
+        <button data-code="Tab" aria-label="도감">📖</button>
         <button data-code="KeyF" aria-label="휘파람">🎵</button>
         <button data-hold="ball" aria-label="공 던지기(길게 눌렀다 떼기)">⚾</button>
         <button data-code="KeyE" aria-label="상호작용">🤚</button>

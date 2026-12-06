@@ -29,6 +29,8 @@ import { createHut } from './world/hut';
 import { Ball } from './world/ball';
 import { SEA_LEVEL } from './world/water';
 import { Companions } from './play/companions';
+import { SaveSync } from './play/save';
+import { Dex } from './ui/dex';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -90,12 +92,22 @@ const hud = new Hud();
 const bondUi = new BondUi(dinos);
 bondUi.refresh();
 const zoneSensors = new ZoneSensors(world, terrain);
+// 저장: 불러오는 동안에도 섬은 바로 움직인다(불러오면 친밀도를 덮어씀)
+const save = new SaveSync(dinos, (msg) => hud.toast(msg));
+const dex = new Dex(dinos, save.registeredAt);
+save.load().then(() => { bondUi.refresh(); if (dex.open) dex.render(); });
+/** 친밀도가 바뀐 뒤: 화면 갱신 + 저장 */
+function affectionChanged(d: Dino) {
+  bondUi.refresh();
+  save.changed(d);
+  if (dex.open) dex.render();
+}
 const companions = new Companions({
   dinos, ball, hud,
   player: () => player.position,
   forward: () => orbit.forward,
   gesture: (role) => hero.once(role),
-  onAffection: () => bondUi.refresh(),
+  onAffection: (d) => affectionChanged(d),
   canvas: renderer.domElement,
 });
 input.onHold('ball', () => companions.beginCharge(), () => companions.endCharge());
@@ -130,7 +142,7 @@ function interact(d: Dino) {
     hud.toast(`${sp.name}: 오늘은 쓰다듬기 충분해요. 좋아하는 먹이를 찾아보세요!`);
     return;
   }
-  bondUi.refresh();
+  affectionChanged(d);
   const friendNow = before < BOND.friend && d.affection >= BOND.friend;
   d.cheer(friendNow);
   if (friendNow) setTimeout(() => hud.toast(`🎉 ${sp.name}와(과) 친구가 됐어요! 도감에 등록`), 1200);
@@ -162,7 +174,7 @@ const panel = document.createElement('div');
 panel.className = 'hud';
 panel.innerHTML = `<b>Tiny Dino Island</b> · <span id="backend">${backend}</span> · 목표 ${TARGET_FPS}fps<span id="fps"></span>
   <label>품질<select id="q">${Object.entries(QUALITY).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select></label>
-  <div class="hint">${input.touch ? '왼쪽 조이스틱 이동 · 오른쪽 드래그 카메라' : 'WASD 이동 · Shift 달리기 · Space 점프 · 드래그 카메라 · E 쓰다듬기/먹이 · F 휘파람 · 클릭 길게 공 던지기'}</div>`;
+  <div class="hint">${input.touch ? '왼쪽 조이스틱 이동 · 오른쪽 드래그 카메라' : 'WASD 이동 · Shift 달리기 · Space 점프 · 드래그 카메라 · E 쓰다듬기/먹이 · F 휘파람 · 클릭 길게 공 던지기 · Tab 도감'}</div>`;
 document.body.appendChild(panel);
 const select = panel.querySelector<HTMLSelectElement>('#q')!;
 select.value = quality;
@@ -199,6 +211,8 @@ renderer.setAnimationLoop((now: number) => {
   const speed = hero.busy ? 0 : (input.run ? 7 : 3.5) * (input.touch ? Math.max(mag, 0.4) : 1) * (mag > 0.05 ? 1 : 0);
   jumpQueued ||= input.consume('Space');
   if (input.consume('KeyF') && !hero.busy) companions.whistle();
+  if (input.consume('Tab')) dex.toggle();
+  save.tick();
   companions.update();
   const near = nearestDino();
   if (input.consume('KeyE') && player.grounded && !hero.busy) {
@@ -286,7 +300,10 @@ if (DEBUG) {
     get ball() { return { state: ball.state, landed: ball.landed, ...ball.position }; },
     get door() { return hut.doorAngle; },
     get followers() { return companions.followers.map((d) => d.species.id); },
-    setAffection: (id: string, v: number) => { const d = dinos.find((k) => k.species.id === id); if (d) { d.affection = v; bondUi.refresh(); } },
+    setAffection: (id: string, v: number) => { const d = dinos.find((k) => k.species.id === id); if (d) { d.affection = v; affectionChanged(d); } },
+    get save() { return { online: save.online, visits: save.visits, playSeconds: save.playSeconds, registered: [...save.registeredAt.keys()] }; },
+    flush: () => save.flush(),
+    dex: () => dex.toggle(),
     giveBall: () => { ball.pickUp(); hud.setBall(true); },
     throwBall: (power = 0.6) => { companions.beginCharge(); (companions as unknown as { chargeStart: number }).chargeStart = performance.now() - power * 900; companions.endCharge(); },
     whistle: () => companions.whistle(),

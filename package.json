@@ -9,7 +9,8 @@
     "preview": "npm run build && set -a && . ./.dev.vars && set +a && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
     "cf-typegen": "wrangler types",
-    "assets:textures": "node scripts/build-textures.mjs"
+    "assets:textures": "node scripts/build-textures.mjs",
+    "db:migrate": "set -a && . ./.dev.vars && set +a && node scripts/migrate.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261203.1",
